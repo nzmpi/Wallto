@@ -1,6 +1,7 @@
 package com.nzm.wallet.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -72,9 +73,9 @@ internal fun TxCard(modifier: Modifier = Modifier, content: @Composable ColumnSc
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(SHAPE)
+            .clip(RoundedCornerShape(26.dp))
             .then(modifier)
-            .background(Dim.Raised)
+            .background(Dim.Card)
             .padding(horizontal = 18.dp, vertical = 14.dp),
         content = content
     )

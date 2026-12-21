@@ -1,5 +1,6 @@
 package com.nzm.wallet.ui
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -104,7 +105,8 @@ internal fun TxLabel(text: String, top: Int = 8) {
 @Composable
 internal fun TxAdvanced(content: @Composable ColumnScope.() -> Unit) {
     var open by remember { mutableStateOf(false) }
-    TxCard(Modifier.clickable { open = !open }) {
+    val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, label = "adv")
+    TxCard(Modifier.clickable { open = !open }.animateContentSize()) {
         Row(Modifier
             .fillMaxWidth()
             .height(32.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -119,7 +121,7 @@ internal fun TxAdvanced(content: @Composable ColumnScope.() -> Unit) {
                 null,
                 Modifier
                     .size(18.dp)
-                    .rotate(if (open) 180f else 0f),
+                    .rotate(turn),
                 tint = Dim.Mid
             )
         }
