@@ -1,5 +1,9 @@
 package com.nzm.wallet.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.ui.graphics.Color
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -232,11 +236,49 @@ fun MainShell(
                 }
             }
         }
+        UndoToast(vm, Modifier.align(Alignment.TopCenter))
         if (askExit) ConfirmDialog(
             "Close Wallto?", "", "Close",
             onConfirm = { askExit = false; activity.finish() },
             onDismiss = { askExit = false }
         )
+    }
+}
+
+/** Dark-on-light pill at the top that springs in after a removal, with Undo. */
+@Composable
+private fun UndoToast(vm: WalletViewModel, modifier: Modifier) {
+    val u = vm.undo
+    var last by remember { mutableStateOf<WalletViewModel.Undo?>(null) }
+    if (u != null) last = u
+    AnimatedVisibility(
+        visible = u != null,
+        modifier = modifier
+            .statusBarsPadding()
+            .padding(top = 12.dp),
+        enter = slideInVertically(spring(dampingRatio = 0.6f, stiffness = 400f)) { -it * 2 } + fadeIn(),
+        exit = slideOutVertically(tween(220)) { -it * 2 } + fadeOut(tween(180))
+    ) {
+        Row(
+            Modifier
+                .shadow(12.dp, RoundedCornerShape(22.dp))
+                .clip(RoundedCornerShape(22.dp))
+                .background(Dim.Ink)
+                .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(last?.text ?: "", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Dim.OnAccent)
+            Box(
+                Modifier
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(17.dp))
+                    .background(Color(0xFFDDE3FF))
+                    .clickable(role = Role.Button) { vm.undoLast() }
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center
+            ) { Text("Undo", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3446A8)) }
+        }
     }
 }
 
