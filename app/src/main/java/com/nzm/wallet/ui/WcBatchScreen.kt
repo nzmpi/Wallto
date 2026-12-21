@@ -217,7 +217,7 @@ fun WcBatchScreen(
                         CallList(
                             parsed.items.mapIndexed { i, b ->
                                 if (guesses[i] == null) b else BatchItem(
-                                    b.line, b.to, b.value, b.data, b.warnings.filter { !it.startsWith("Unknown call") },
+                                    b.line, b.to, b.value, b.data, b.warnings - WcSigner.UNKNOWN_CALL,
                                     b.recipient, b.name, b.token, b.spend, b.link
                                 )
                             },

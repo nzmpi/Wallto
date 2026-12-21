@@ -320,6 +320,7 @@ fun WcRequestScreen(
                         if (!summary.plain && !summary.isTransfer) {
                             val (desc, danger) = WcSigner.describe(parsed.t, tokens)
                             if ("Not decoded" !in desc) Notice(desc, if (danger) Tint.Red else Tint.Blue)
+                            else if (guess == null) Notice(WcSigner.UNKNOWN_CALL, Tint.Red)
                         }
                         guess?.let { GuessBox(it) }
                     }

@@ -307,6 +307,21 @@ class WcSignerTest {
     }
 
     @Test
+    fun permit2MaximumReadsAsUnlimited() {
+        fun label(amount: BigInteger) = WcSigner.amountLabel(
+            WcSigner.permitOf(
+                permit(
+                    """{"name":"details","type":"PermitDetails"},{"name":"spender","type":"address"}""",
+                    """{"details":{"token":"$usdc","amount":"$amount","expiration":"99"},"spender":"$other"}""", "PermitSingle"
+                )
+            )!!.amount, tokens.first { it.address.equals(usdc, true) }
+        )
+        val max = BigInteger.ONE.shiftLeft(160) - BigInteger.ONE
+        assertEquals("Unlimited USDC", label(max))
+        assertEquals("25 USDC", label(BigInteger("25000000")))
+    }
+
+    @Test
     fun permitIgnoresFieldsTheSignedTypeDoesNotDeclare() {
         // DAI style: "allowed" is what is signed, "value" is decoration
         val dai = """{"name":"spender","type":"address"},{"name":"allowed","type":"bool"},{"name":"deadline","type":"uint256"}"""

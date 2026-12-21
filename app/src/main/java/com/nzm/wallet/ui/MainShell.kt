@@ -115,8 +115,6 @@ fun MainShell(
         }
     }
 
-    BackHandler(enabled = chainMenuOpen) { chainMenuOpen = false }
-    BackHandler(enabled = walletMenuOpen) { walletMenuOpen = false }
     fun goTab(t: HomeTab) {
         tab = t; chainMenuOpen = false; walletMenuOpen = false; navHidden = false; chainsFrom = null
     }

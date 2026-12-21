@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
@@ -212,6 +213,32 @@ private fun SettingsRoot(
     }
 }
 
+/** One wallet, chain, token or contact: tap to open, trash to remove when [onRemove] is set. */
+@Composable
+private fun ItemRow(
+    title: String, sub: String, removeLabel: String, onRemove: (() -> Unit)?, onClick: () -> Unit,
+    badge: String? = null, icon: @Composable () -> Unit
+) = Row(
+    Modifier
+        .fillMaxWidth()
+        .height(64.dp)
+        .clip(RoundedCornerShape(20.dp))
+        .clickable(onClick = onClick)
+        .padding(start = 12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp)
+) {
+    icon()
+    Column(Modifier.weight(1f)) {
+        Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(sub, fontSize = 13.sp, color = Dim.Mid, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    if (badge != null) Text(badge, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Tint.Green.fg)
+    if (onRemove != null) IconButton(onClick = onRemove) {
+        Icon(Ic.Trash, removeLabel, Modifier.size(22.dp), tint = Dim.Mid)
+    }
+}
+
 @Composable
 private fun WalletsPage(vm: WalletViewModel, onBack: () -> Unit) {
     var renaming by remember { mutableStateOf<WalletRow?>(null) }
@@ -226,38 +253,13 @@ private fun WalletsPage(vm: WalletViewModel, onBack: () -> Unit) {
         PageHeader("Wallets", onBack)
         Spacer(Modifier.height(12.dp))
         if (vm.wallets.isNotEmpty()) ListCard {
-        vm.wallets.forEach { w ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(64.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .clickable { renaming = w }
-                    .padding(start = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Letter(w.name, 40.dp, w.address)
-                Column(Modifier.weight(1f)) {
-                    Text(w.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    Text(
-                        if (w.address.isBlank()) "Unlock to show address" else shortAddress(w.address),
-                        fontSize = 13.sp, color = Dim.Mid
-                    )
-                }
-                if (w.id == vm.activeWalletId) {
-                    Text(
-                        "Active",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Tint.Green.fg
-                    )
-                }
-                IconButton(onClick = { vm.deleteWalletRequest = w.id }) {
-                    Icon(Ic.Trash, "Delete ${w.name}", Modifier.size(22.dp), tint = Dim.Mid)
-                }
+            vm.wallets.forEach { w ->
+                ItemRow(
+                    w.name, if (w.address.isBlank()) "Unlock to show address" else shortAddress(w.address),
+                    "Delete ${w.name}", { vm.deleteWalletRequest = w.id }, { renaming = w },
+                    badge = if (w.id == vm.activeWalletId) "Active" else null
+                ) { Letter(w.name, 40.dp, w.address) }
             }
-        }
         }
         Spacer(Modifier.height(12.dp))
         Text(
@@ -310,32 +312,12 @@ private fun ChainsPage(vm: WalletViewModel, onBack: () -> Unit) {
         PageHeader("Chains", onBack)
         Spacer(Modifier.height(12.dp))
         if (vm.chains.isNotEmpty()) ListCard {
-        vm.chains.forEach { c ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(64.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .clickable { editing = c }
-                    .padding(start = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                ChainIcon(c, 40.dp)
-                Column(Modifier.weight(1f)) {
-                    Text(c.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Chain ID ${c.chainId}" + if (c.isTestnet) ", testnet" else "",
-                        fontSize = 13.sp, color = Dim.Mid
-                    )
-                }
-                if (vm.chains.size > 1) {
-                    IconButton(onClick = { removing = c }) {
-                        Icon(Ic.Trash, "Remove ${c.name}", Modifier.size(22.dp), tint = Dim.Mid)
-                    }
-                }
+            vm.chains.forEach { c ->
+                ItemRow(
+                    c.name, "Chain ID ${c.chainId}" + if (c.isTestnet) ", testnet" else "",
+                    "Remove ${c.name}", if (vm.chains.size > 1) ({ removing = c }) else null, { editing = c }
+                ) { ChainIcon(c, 40.dp) }
             }
-        }
         }
         Text(
             "Tap a chain to edit it.", fontSize = 13.sp, color = Dim.Mid,
@@ -395,27 +377,11 @@ private fun TokensPage(
             Text("No tokens added on this chain.", fontSize = 15.sp, color = Dim.Mid)
         }
         if (vm.tokens.isNotEmpty()) ListCard {
-        vm.tokens.forEach { t ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(64.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .clickable { info = t }
-                    .padding(start = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                AssetIcon(chain, t, 40.dp, t.symbol.take(1).uppercase())
-                Column(Modifier.weight(1f)) {
-                    Text(t.symbol, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Text(shortAddress(t.address), fontSize = 13.sp, color = Dim.Mid)
-                }
-                IconButton(onClick = { removing = t }) {
-                    Icon(Ic.Trash, "Remove ${t.symbol}", Modifier.size(22.dp), tint = Dim.Mid)
+            vm.tokens.forEach { t ->
+                ItemRow(t.symbol, shortAddress(t.address), "Remove ${t.symbol}", { removing = t }, { info = t }) {
+                    AssetIcon(chain, t, 40.dp, t.symbol.take(1).uppercase())
                 }
             }
-        }
         }
         Spacer(Modifier.height(24.dp))
         OutlineButton("Add token", onClick = { adding = true }, icon = Ic.Plus, iconTint = Dim.Accent)
@@ -516,30 +482,12 @@ private fun ContactsPage(vm: WalletViewModel, onBack: () -> Unit) {
             Spacer(Modifier.height(16.dp))
         }
         if (vm.contacts.isNotEmpty()) ListCard {
-        vm.contacts.forEach { c ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(64.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .clickable { editing = c }
-                    .padding(start = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Letter(c.name, 40.dp, c.address)
-                Column(Modifier.weight(1f)) {
-                    Text(c.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        shortAddress(c.address) + (c.ens?.let { " · $it" } ?: ""),
-                        fontSize = 13.sp, color = Dim.Mid
-                    )
-                }
-                IconButton(onClick = { removing = c }) {
-                    Icon(Ic.Trash, "Remove ${c.name}", Modifier.size(22.dp), tint = Dim.Mid)
-                }
+            vm.contacts.forEach { c ->
+                ItemRow(
+                    c.name, shortAddress(c.address) + (c.ens?.let { " · $it" } ?: ""),
+                    "Remove ${c.name}", { removing = c }, { editing = c }
+                ) { Letter(c.name, 40.dp, c.address) }
             }
-        }
         }
         Spacer(Modifier.height(24.dp))
         OutlineButton("Add contact", onClick = { adding = true }, icon = Ic.Plus, iconTint = Dim.Accent)

@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -79,16 +78,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.web3j.crypto.Credentials
-
-@Composable
-fun Hairline(modifier: Modifier = Modifier) {
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(1.dp)
-            .background(Dim.Line)
-    )
-}
 
 @Composable
 fun ScreenTitle(text: String) {
@@ -283,13 +272,11 @@ fun HideBalancesButton(hidden: Boolean, onClick: () -> Unit) {
 
 @Composable
 fun AssetRow(
-    initial: String,
-    icon: (@Composable () -> Unit)? = null,
+    icon: @Composable () -> Unit,
     title: String,
     subtitle: String,
     amount: String,
     fiat: String?,
-    native: Boolean = false,
     modifier: Modifier = Modifier,
     valueModifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null
@@ -303,22 +290,7 @@ fun AssetRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (icon != null) icon() else {
-            Box(
-                Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(if (native) Dim.Ink else Dim.Avatar),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    initial,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (native) Dim.OnAccent else Dim.Ink
-                )
-            }
-        }
+        icon()
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(subtitle, fontSize = 13.sp, color = Dim.Mid, maxLines = 1, overflow = TextOverflow.Ellipsis)

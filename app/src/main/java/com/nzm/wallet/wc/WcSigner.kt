@@ -1,9 +1,9 @@
 package com.nzm.wallet.wc
 
-import com.nzm.wallet.abi.SelectorLookup
 import com.nzm.wallet.chain.BatchItem
 import com.nzm.wallet.dbs.Chain
 import com.nzm.wallet.dbs.Token
+import com.nzm.wallet.utils.Constants.MAX_UINT
 import com.nzm.wallet.utils.Helpers.isUnlimited
 import com.nzm.wallet.utils.Helpers.isValidAddress
 import com.nzm.wallet.utils.Helpers.sanitize
@@ -58,6 +58,10 @@ class KnownCall(
 }
 
 object WcSigner {
+    const val UNKNOWN_CALL = "Unknown call. Check the calldata under Advanced details."
+
+    private val MAX_UINT160 = BigInteger.ONE.shiftLeft(160) - BigInteger.ONE
+
     private fun isHex(s: String) =
         s.startsWith("0x") && s.length % 2 == 0 && s.drop(2)
             .all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }
@@ -153,7 +157,9 @@ object WcSigner {
                 !declares("PermitDetails", "token" to "address", "amount" to "uint160", "expiration" to "uint48")
             ) null
             else m.getJSONObject("details").let { d ->
-                PermitInfo(d.getString("token"), m.getString("spender"), num(d, "amount"), num(d, "expiration"))
+                // Permit2 amounts are uint160, and its maximum means unlimited
+                val amount = num(d, "amount").let { if (it == MAX_UINT160) MAX_UINT else it }
+                PermitInfo(d.getString("token"), m.getString("spender"), amount, num(d, "expiration"))
             }
 
             else -> null
@@ -289,7 +295,7 @@ object WcSigner {
                 to,
                 value,
                 data,
-                listOf("Unknown call. Check the calldata under Advanced details."),
+                listOf(UNKNOWN_CALL),
                 link = "on"
             )
         val tk = k.token
@@ -375,11 +381,7 @@ object WcSigner {
     }
 
     /** Plain-words description of the call data. Only the common dangerous ones are decoded. */
-    fun describe(
-        tx: WcTx,
-        tokens: List<Token>,
-        guess: SelectorLookup.Guess? = null
-    ): Pair<String, Boolean> {
+    fun describe(tx: WcTx, tokens: List<Token>): Pair<String, Boolean> {
         if (tx.data.isEmpty()) return "Plain transfer, no contract call" to false
         val c = decodeCall(tx.to, tx.data, tokens)
         if (c != null) {
@@ -393,16 +395,7 @@ object WcSigner {
             } to c.danger
         }
         val sel = tx.data.drop(2).take(8).lowercase()
-        return if (guess != null) {
-            buildString {
-                append("Call ${guess.signature.substringBefore('(')}")
-                append("\nName from a public database, unverified")
-                guess.args?.take(8)?.forEach { (t, v) -> append("\n$t: $v") }
-                guess.risks.forEach { append("\nWARNING: $it") }
-            } to guess.risks.isNotEmpty()
-        } else {
-            "Contract call, function $sel (${tx.data.length / 2 - 5} bytes of arguments). Not decoded." to false
-        }
+        return "Contract call, function $sel (${tx.data.length / 2 - 5} bytes of arguments). Not decoded." to false
     }
 
     private fun hex(s: Sign.SignatureData) = Numeric.toHexString(s.r + s.s + s.v)

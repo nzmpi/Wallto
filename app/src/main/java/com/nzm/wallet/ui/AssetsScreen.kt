@@ -180,13 +180,11 @@ fun AssetsScreen(
                 rows.forEachIndexed { i, r ->
                     key(r.token?.address ?: "native") {
                         AssetRow(
-                            initial = r.symbol.take(1).uppercase(),
                             icon = { AssetIcon(chain, r.token, 42.dp, r.symbol.take(1).uppercase()) },
                             title = r.symbol,
                             subtitle = r.name,
                             amount = if (hide) mask else r.amount,
                             fiat = r.fiat?.let { if (hide) mask else it },
-                            native = r.token == null,
                             valueModifier = Modifier.graphicsLayer { alpha = dim }.blur(blur),
                             modifier = Modifier.riseIn(i),
                             onClick = { info = r }

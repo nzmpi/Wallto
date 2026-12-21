@@ -161,7 +161,9 @@ fun ActivityScreen(activity: FragmentActivity, vm: WalletViewModel, address: Str
         item { Spacer(Modifier.height(24.dp)) }
     }
 
-    open?.let { r ->
+    open?.let { o ->
+        // the live row, so a pending transaction turns confirmed while its sheet is open
+        val r = items.firstOrNull { it.chainId == o.chainId && it.hash == o.hash } ?: o
         ActivityDetail(activity, vm, r) { open = null }
     }
 }
