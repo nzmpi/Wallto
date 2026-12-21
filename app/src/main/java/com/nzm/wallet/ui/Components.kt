@@ -452,6 +452,63 @@ fun batchLineText(vm: WalletViewModel, b: BatchItem): String {
     return "${b.line} ${b.link} $who"
 }
 
+/**
+ * The requesting site: letter tile, name and URL. The site picks its own name, so only a
+ * verified URL gets the green check; an unverified one is shown in red.
+ */
+@Composable
+internal fun SiteCard(name: String?, url: String?, verified: Boolean, onClick: () -> Unit) {
+    val shown = name?.sanitize(80)?.ifBlank { null } ?: "Unknown site"
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(26.dp))
+            .background(Dim.Card)
+            .clickable(onClickLabel = "Domain check", onClick = onClick)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Letter(shown, 46.dp)
+        Column(Modifier.weight(1f)) {
+            Text(
+                shown, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                color = if (verified) Dim.Ink else Dim.Danger, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            Text(url ?: "", fontSize = 14.sp, color = Dim.Mid, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        val t = if (verified) com.nzm.wallet.ui.theme.Tint.Green else com.nzm.wallet.ui.theme.Tint.Red
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(t.bg)
+                .padding(horizontal = 9.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(if (verified) Ic.Check else Ic.Warn, null, Modifier.size(14.dp), tint = t.fg)
+            Text(if (verified) "Verified" else "Unverified", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = t.fg)
+        }
+    }
+}
+
+/** Red card with a warning icon, for anything that should stop the user. */
+@Composable
+fun WarnCard(text: String) {
+    val t = com.nzm.wallet.ui.theme.Tint.Red
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(t.bg)
+            .padding(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(Ic.Warn, null, Modifier.size(20.dp), tint = t.fg)
+        Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = t.fg)
+    }
+}
+
 /** Two or more options in a pill, with the picked one on a sliding highlight. */
 @Composable
 fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
@@ -530,35 +587,9 @@ internal fun WcSiteHeader(
     var info by remember { mutableStateOf(false) }
     val siteUrl = url?.sanitize(200)
 
-    Column(
-        Modifier
-            .clickable { info = true }
-            .padding(top = 4.dp)
-    ) {
-        // the site picks its own name: only the verified URL turns green
-        Text(
-            name?.sanitize(80)?.ifBlank { null } ?: "Unknown site",
-            fontSize = 22.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = if (verified) Dim.Ink else Dim.Danger,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            siteUrl ?: "",
-            fontSize = 14.sp,
-            color = if (verified) TxOk else Dim.Mid,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-    if (blocked) Text(warn, fontSize = 14.sp, color = Dim.Danger)
-    if (otherWallet != null) {
-        Text(
-            "Not your active wallet. This will be signed by $otherWallet.",
-            fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Dim.Danger
-        )
-    }
+    SiteCard(name, siteUrl, verified) { info = true }
+    if (blocked) WarnCard(warn)
+    if (otherWallet != null) WarnCard("Not your active wallet. This will be signed by $otherWallet.")
     // a site can queue requests faster than you reject them: this ends the session and drops them all
     Text(
         "Disconnect this site",

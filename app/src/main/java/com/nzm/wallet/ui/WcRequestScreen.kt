@@ -336,7 +336,7 @@ fun WcRequestScreen(
                     }
 
                     when (parsed) {
-                        is Parsed.Bad -> Text(parsed.why, color = Dim.Danger, fontSize = 15.sp)
+                        is Parsed.Bad -> WarnCard(parsed.why)
                         else -> {}
                     }
 
@@ -396,7 +396,12 @@ fun WcRequestScreen(
                             )
                         }
 
-                        is Parsed.Typed -> TxCard {
+                        is Parsed.Typed -> {
+                            if (parsed.t.looksLikePermit) WarnCard(
+                                "This signature can let someone spend your tokens without a transaction. " +
+                                        "Only sign it on a site you trust."
+                            )
+                            TxCard {
                             Text("Type: ${parsed.t.primaryType}", fontWeight = FontWeight.SemiBold)
                             parsed.t.domainName?.let { Text("Domain: $it", fontSize = 14.sp) }
                             parsed.t.verifyingContract?.let {
@@ -406,16 +411,9 @@ fun WcRequestScreen(
                                     color = Dim.Mid
                                 )
                             }
-                            if (parsed.t.looksLikePermit) {
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    "This kind of signature can authorize spending your tokens without a transaction. " +
-                                            "Only sign it on a site you trust.",
-                                    color = Dim.Danger, fontSize = 14.sp
-                                )
-                            }
                             Spacer(Modifier.height(8.dp))
                             TxMono(parsed.t.pretty)
+                            }
                         }
 
                         is Parsed.Tx -> {
