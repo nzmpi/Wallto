@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -137,10 +138,11 @@ fun PrimaryButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
-            .height(56.dp),
-        shape = RoundedCornerShape(28.dp),
+            .height(56.dp)
+            .then(modifier),
+        shape = RoundedCornerShape(22.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = Dim.Accent,
             contentColor = Dim.OnAccent,
@@ -152,7 +154,7 @@ fun PrimaryButton(
             Icon(icon, null, Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
         }
-        Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -182,24 +184,27 @@ fun OutlineButton(
 
 @Composable
 fun ChainChip(chain: Chain, onClick: () -> Unit) {
+    var bounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     Row(
         Modifier
-            .height(44.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(start = 8.dp, end = 4.dp),
+            .height(48.dp)
+            .menuAnchor { bounds = it }
+            .clip(RoundedCornerShape(24.dp))
+            .background(Dim.Chip)
+            .clickable(role = Role.Button) { MenuAnchor.chain = bounds; onClick() }
+            .padding(start = 10.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         ChainIcon(chain, 28.dp)
         Text(
-            chain.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            chain.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
             modifier = Modifier
                 .weight(1f, fill = false)
                 .basicMarquee(iterations = Int.MAX_VALUE)
         )
-        Icon(Ic.ChevronDown, null, Modifier.size(16.dp))
+        Icon(Ic.ChevronDown, "Switch network", Modifier.size(16.dp), tint = Dim.Mid)
     }
 }
 
@@ -211,68 +216,27 @@ fun WalletViewModel.walletLabel(address: String): String {
 
 @Composable
 fun WalletChip(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(22.dp)
+    var bounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     Row(
         modifier
-            .height(44.dp)
-            .clip(shape)
-            .border(1.5.dp, Dim.Outline, shape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp),
+            .height(48.dp)
+            .menuAnchor { bounds = it }
+            .clip(RoundedCornerShape(24.dp))
+            .background(Dim.Chip)
+            .clickable(role = Role.Button) { MenuAnchor.wallet = bounds; onClick() }
+            .padding(start = 8.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        Letter(label, 32.dp)
         Text(
-            label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
             modifier = Modifier
                 .weight(1f, fill = false)
                 .basicMarquee(iterations = Int.MAX_VALUE)
         )
-        Icon(Ic.ChevronDown, "Switch wallet", Modifier.size(14.dp), tint = Dim.Mid)
-    }
-}
-
-@Composable
-fun CopyAddressButton(address: String) {
-    val context = LocalContext.current
-    var copied by remember { mutableStateOf(false) }
-    LaunchedEffect(copied) {
-        if (copied) {
-            delay(1500.milliseconds)
-            copied = false
-        }
-    }
-    Box(
-        Modifier
-            .size(30.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .clickable(role = Role.Button) {
-                context.getSystemService(ClipboardManager::class.java)
-                    .setPrimaryClip(ClipData.newPlainText("address", address))
-                copied = true
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            if (copied) Ic.Check else Ic.Copy,
-            if (copied) "Copied" else "Copy address",
-            Modifier.size(18.dp),
-            tint = if (copied) Dim.Accent else Dim.Mid
-        )
-    }
-}
-
-@Composable
-fun QrButton(onClick: () -> Unit) {
-    Box(
-        Modifier
-            .size(30.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .clickable(role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(Ic.Qr, "Show QR code", Modifier.size(18.dp), tint = Dim.Mid)
+        Icon(Ic.ChevronDown, "Switch wallet", Modifier.size(16.dp), tint = Dim.Mid)
     }
 }
 
@@ -323,55 +287,79 @@ fun AssetRow(
     amount: String,
     fiat: String?,
     native: Boolean = false,
+    modifier: Modifier = Modifier,
+    valueModifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null
 ) {
-    Column {
-        Hairline()
-        val base = Modifier
-            .fillMaxWidth()
-            .height(72.dp)
-        Row(
-            if (onClick != null) base.clickable(onClick = onClick) else base,
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            if (icon != null) icon() else {
-                Box(
-                    Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(if (native) Dim.Ink else Dim.Avatar),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        initial,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (native) Dim.OnAccent else Dim.Ink
-                    )
-                }
-            }
-            Column(Modifier.weight(1f)) {
+    val base = modifier
+        .fillMaxWidth()
+        .height(64.dp)
+        .clip(RoundedCornerShape(20.dp))
+    Row(
+        (if (onClick != null) base.clickable(onClick = onClick) else base).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (icon != null) icon() else {
+            Box(
+                Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(if (native) Dim.Ink else Dim.Avatar),
+                contentAlignment = Alignment.Center
+            ) {
                 Text(
-                    title,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    initial,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (native) Dim.OnAccent else Dim.Ink
                 )
-                Text(
-                    subtitle,
-                    fontSize = 13.sp,
-                    color = Dim.Mid,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(amount, fontSize = 16.sp, maxLines = 1)
-                if (fiat != null) Text(fiat, fontSize = 13.sp, color = Dim.Mid)
             }
         }
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, fontSize = 13.sp, color = Dim.Mid, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Column(valueModifier, horizontalAlignment = Alignment.End) {
+            Text(amount, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            if (fiat != null) Text(fiat, fontSize = 13.sp, color = Dim.Mid)
+        }
+    }
+}
+
+@Composable
+fun SecondaryButton(
+    text: String,
+    icon: ImageVector,
+    iconTint: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(22.dp))
+            .background(Dim.Nav)
+            .clickable(role = Role.Button, onClick = onClick),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, Modifier.size(20.dp), tint = iconTint)
+        Spacer(Modifier.width(8.dp))
+        Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Fades and lifts a list row in, a little later for each [index]. */
+@Composable
+fun Modifier.riseIn(index: Int): Modifier {
+    val a = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay((40L * index.coerceAtMost(5)).milliseconds)
+        a.animateTo(1f, tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    }
+    return graphicsLayer {
+        alpha = a.value
+        translationY = (1f - a.value) * 10.dp.toPx()
     }
 }
 

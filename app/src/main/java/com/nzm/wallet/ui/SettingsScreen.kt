@@ -122,7 +122,7 @@ private fun SettingsRoot(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
+            .padding(start = 20.dp, end = 20.dp, bottom = LocalNavPad.current)
             .padding(top = 12.dp)
     ) {
         ScreenTitle("Settings")
@@ -231,7 +231,7 @@ private fun WalletsPage(vm: WalletViewModel, onBack: () -> Unit) {
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
+            .padding(start = 20.dp, end = 20.dp, bottom = LocalNavPad.current)
             .padding(top = 12.dp)
     ) {
         PageHeader("Wallets", onBack)
@@ -317,7 +317,7 @@ private fun ChainsPage(vm: WalletViewModel, onBack: () -> Unit) {
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
+            .padding(start = 20.dp, end = 20.dp, bottom = LocalNavPad.current)
             .padding(top = 12.dp)
     ) {
         PageHeader("Chains", onBack)
@@ -393,7 +393,7 @@ private fun TokensPage(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
+            .padding(start = 20.dp, end = 20.dp, bottom = LocalNavPad.current)
             .padding(top = 12.dp)
     ) {
         PageHeader(if (chain != null) "Tokens on ${chain.name}" else "Tokens", onBack)
@@ -587,7 +587,7 @@ private fun ContactsPage(vm: WalletViewModel, onBack: () -> Unit) {
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
+            .padding(start = 20.dp, end = 20.dp, bottom = LocalNavPad.current)
             .padding(top = 12.dp)
     ) {
         PageHeader("Contacts", onBack)

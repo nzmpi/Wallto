@@ -23,7 +23,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Dim.Bg.toArgb()),
-            navigationBarStyle = SystemBarStyle.dark(Dim.Nav.toArgb())
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
         // blocks screenshots, screen recording, recents thumbnail
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)

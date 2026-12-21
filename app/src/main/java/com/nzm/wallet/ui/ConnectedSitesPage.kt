@@ -47,7 +47,7 @@ fun ConnectedSitesPage(activity: FragmentActivity, vm: WalletViewModel, onBack: 
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
-            .padding(top = 12.dp, bottom = 24.dp)
+            .padding(top = 12.dp, bottom = 24.dp + LocalNavPad.current)
     ) {
         PageHeader("Connected sites", onBack)
         Spacer(Modifier.height(20.dp))

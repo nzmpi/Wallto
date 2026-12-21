@@ -15,20 +15,34 @@ import androidx.compose.ui.text.font.FontWeight
 import com.nzm.wallet.R
 
 object Dim {
-    val Bg = Color(0xFF272A31)
-    val Nav = Color(0xFF2C2F36)
-    val Raised = Color(0xFF31353D)
-    val RaisedSelected = Color(0xFF3B404A)
-    val Avatar = Color(0xFF363A43)
-    val Line = Color(0xFF3A3E47)
-    val Outline = Color(0xFF3E434C)
-    val MenuLine = Color(0xFF474C56)
-    val Ink = Color(0xFFE8E9EC)
-    val Mid = Color(0xFF9A9FA9)
-    val Accent = Color(0xFF8FA8FF)
-    val OnAccent = Color(0xFF14171C)
-    val Danger = Color(0xFFFF9A8F)
-    val Scrim = Color(0x940E1014)
+    val Bg = Color(0xFF1A1C22)
+    val Nav = Color(0xFF2D313C)
+    val Card = Color(0xFF22252D)
+    val Chip = Color(0xFF262932)
+    val Menu = Color(0xFF2F3440)
+    val Raised = Color(0xFF2A2E38)
+    val RaisedSelected = Color(0xFF434A5E)
+    val Avatar = Color(0xFF333743)
+    val Line = Color(0xFF2F333D)
+    val Outline = Color(0xFF4A5063)
+    val MenuLine = Color(0xFF4A5063)
+    val Ink = Color(0xFFECEDF1)
+    val Mid = Color(0xFFA9AEBB)
+    val Accent = Color(0xFF9DB2FF)
+    val OnAccent = Color(0xFF14161B)
+    val Danger = Color(0xFFFFA79D)
+    val Scrim = Color(0x9E08090C)
+}
+
+/** Small accent pairs: tinted background + matching foreground. */
+enum class Tint(val bg: Color, val fg: Color) {
+    Blue(Color(0xFF2C3658), Color(0xFF9DB2FF)),
+    Green(Color(0xFF20392F), Color(0xFF7FE0B4)),
+    Violet(Color(0xFF352E52), Color(0xFFC4B2FF)),
+    Pink(Color(0xFF44293B), Color(0xFFF5AFD4)),
+    Amber(Color(0xFF43331F), Color(0xFFFFC48A)),
+    Sky(Color(0xFF1F3A4A), Color(0xFF85CFF5)),
+    Red(Color(0xFF472A2A), Color(0xFFFFA79D))
 }
 
 private fun grotesk(weight: FontWeight) = Font(
