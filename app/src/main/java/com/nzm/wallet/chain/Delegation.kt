@@ -1,5 +1,7 @@
 package com.nzm.wallet.chain
 
+import com.nzm.wallet.utils.Constants.ZERO
+import com.nzm.wallet.utils.Helpers.isValidAddress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.web3j.crypto.Credentials
@@ -26,6 +28,16 @@ object Delegation {
 
     fun knownName(address: String?): String? =
         KNOWN.firstOrNull { it.address.equals(address, true) }?.name
+
+    /** Why a typed [address] cannot be the delegate of [account], or null when it can. */
+    fun addressError(address: String, account: String, current: String?): String? = when {
+        !isValidAddress(address) -> "Invalid address or checksum"
+        // the zero address revokes: that must never happen from a "delegate" review
+        address.equals(ZERO, true) -> "Use Revoke delegation instead"
+        address.equals(account, true) -> "This is your own account"
+        address.equals(current, true) -> "Already delegated to this contract"
+        else -> null
+    }
 
     private fun yParity(sig: Sign.SignatureData): BigInteger {
         val v = sig.v[0].toInt() and 0xff

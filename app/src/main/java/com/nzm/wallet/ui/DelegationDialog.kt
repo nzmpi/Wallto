@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,6 +53,8 @@ fun DelegationDialog(
     var current by remember { mutableStateOf<String?>(null) }
     var batches by remember { mutableStateOf(false) }
     var pick by remember { mutableStateOf<String?>(null) }
+    var custom by remember { mutableStateOf(false) }               // "Another contract" is picked
+    var typed by remember { mutableStateOf("") }
     var askClose by remember { mutableStateOf(false) }
     var loaded by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf<String?>(null) }
@@ -87,6 +90,9 @@ fun DelegationDialog(
     val h = hash
     val tgt = target
     val revoke = tgt == ZERO
+    val addr = typed.trim()
+    val addrError = Delegation.addressError(addr, from, current)
+    val chosen = if (custom) addr.takeIf { addrError == null } else pick
 
     fun prepare(delegate: String) = runner.launch {
         if (delegate != ZERO) {
@@ -96,6 +102,10 @@ fun DelegationDialog(
                     delegate
                 )
             ) { "This contract is not deployed on ${chain.name}" }
+            // delegations are not followed twice: every call to the account would fail
+            require(Batch.status(chain, delegate).delegate == null) {
+                "This is a delegated account, not a contract"
+            }
         }
         val built = SendTx.plan(chain, from, from, BigInteger.ZERO)
             .let { it.copy(gasLimit = it.gasLimit.max(Delegation.GAS_LIMIT)) }
@@ -155,7 +165,7 @@ fun DelegationDialog(
                 }
 
                 else -> PrimaryButton(
-                    if (busy) "Working…" else "Review", { pick?.let { prepare(it) } }, enabled = !busy && pick != null
+                    if (busy) "Working…" else "Review", { chosen?.let { prepare(it) } }, enabled = !busy && chosen != null
                 )
             }
         }
@@ -234,24 +244,24 @@ fun DelegationDialog(
                 if (loaded && loadError == null) {
                     ListCard(if (current == null) "Delegate to" else "Switch to") {
                         Delegation.KNOWN.filter { !it.address.equals(current, true) }.forEach { k ->
-                            val on = pick == k.address
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(62.dp)
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .selectable(on, enabled = !busy, role = Role.RadioButton) { pick = k.address }
-                                    .padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                RadioButton(on, null)
-                                Column(Modifier.weight(1f)) {
-                                    Text(k.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                                    Text(
-                                        shortAddress(Keys.toChecksumAddress(k.address)), fontSize = 13.sp, color = Dim.Mid
-                                    )
-                                }
+                            DelegateRow(
+                                k.name, shortAddress(Keys.toChecksumAddress(k.address)), !custom && pick == k.address, !busy
+                            ) { pick = k.address; custom = false }
+                        }
+                        DelegateRow("Another contract", "Enter its address", custom, !busy) { custom = true }
+                        if (custom) Column(Modifier.padding(start = 10.dp, end = 10.dp, bottom = 12.dp)) {
+                            OutlinedTextField(
+                                typed, { typed = it }, label = { Text("Delegate address") }, singleLine = true,
+                                enabled = !busy, isError = addr.isNotEmpty() && addrError != null,
+                                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)
+                            )
+                            if (addr.isNotEmpty()) {
+                                val name = Delegation.knownName(addr)
+                                Text(
+                                    addrError ?: name ?: "Not a contract this wallet knows.",
+                                    fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp),
+                                    color = if (addrError != null) Dim.Danger else (if (name != null) Tint.Green else Tint.Amber).fg
+                                )
                             }
                         }
                     }
@@ -270,4 +280,22 @@ fun DelegationDialog(
 
     PlanEditorDialogs(editor)
     if (askClose) DiscardDialog({ askClose = false }) { onClose(changed) }
+}
+
+@Composable
+private fun DelegateRow(name: String, sub: String, on: Boolean, enabled: Boolean, onPick: () -> Unit) = Row(
+    Modifier
+        .fillMaxWidth()
+        .height(62.dp)
+        .clip(RoundedCornerShape(20.dp))
+        .selectable(on, enabled = enabled, role = Role.RadioButton, onClick = onPick)
+        .padding(horizontal = 12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp)
+) {
+    RadioButton(on, null)
+    Column(Modifier.weight(1f)) {
+        Text(name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(sub, fontSize = 13.sp, color = Dim.Mid)
+    }
 }
