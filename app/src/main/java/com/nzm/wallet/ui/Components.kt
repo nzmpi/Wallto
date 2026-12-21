@@ -1,6 +1,7 @@
 package com.nzm.wallet.ui
 
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.selection.selectable
@@ -370,29 +371,55 @@ fun SettingsRow(
     label: String,
     value: String? = null,
     danger: Boolean = false,
+    icon: ImageVector? = null,
+    tint: com.nzm.wallet.ui.theme.Tint = com.nzm.wallet.ui.theme.Tint.Blue,
     onClick: () -> Unit
 ) {
-    Column {
-        Hairline()
-        Row(
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(60.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (icon != null) Box(
             Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-                .clickable(onClick = onClick),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                label,
-                fontSize = 16.sp,
-                fontWeight = if (danger) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (danger) Dim.Danger else Dim.Ink,
-                modifier = Modifier.weight(1f)
-            )
-            if (value != null) Text(value, fontSize = 14.sp, color = Dim.Mid)
-            if (!danger) Icon(Ic.ChevronRight, null, Modifier.size(16.dp), tint = Dim.Mid)
-        }
+                .size(36.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(tint.bg),
+            contentAlignment = Alignment.Center
+        ) { Icon(icon, null, Modifier.size(19.dp), tint = tint.fg) }
+        Text(
+            label,
+            fontSize = 16.sp,
+            fontWeight = if (danger) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (danger) Dim.Danger else Dim.Ink,
+            maxLines = 1,
+            modifier = Modifier.weight(1f)
+        )
+        if (value != null) Text(value, fontSize = 14.sp, color = Dim.Mid, maxLines = 1)
+        if (!danger) Icon(Ic.ChevronRight, null, Modifier.size(16.dp), tint = Dim.Mid)
     }
+}
+
+/** Rows grouped on one rounded card, optionally under a small heading. */
+@Composable
+fun ListCard(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    if (title != null) Text(
+        title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Dim.Mid,
+        modifier = Modifier.padding(start = 6.dp, top = 20.dp, bottom = 8.dp)
+    )
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(26.dp))
+            .background(Dim.Card)
+            .padding(6.dp),
+        content = content
+    )
 }
 
 @Composable

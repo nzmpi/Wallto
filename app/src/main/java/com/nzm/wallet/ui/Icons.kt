@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
@@ -24,6 +25,16 @@ private fun icon(name: String, block: PathBuilder.() -> Unit): ImageVector =
         pathBuilder = block
     ).build()
 
+/** Icon from an SVG path string (24×24, stroked like the rest). */
+private fun svgIcon(name: String, d: String): ImageVector =
+    ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).addPath(
+        pathData = PathParser().parsePathString(d).toNodes(),
+        stroke = SolidColor(Color.Black),
+        strokeLineWidth = 1.8f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round
+    ).build()
+
 private fun PathBuilder.circle(cx: Float, cy: Float, r: Float) {
     moveTo(cx + r, cy)
     arcTo(r, r, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = cx - r, y1 = cy)
@@ -32,6 +43,13 @@ private fun PathBuilder.circle(cx: Float, cy: Float, r: Float) {
 }
 
 object Ic {
+    val Wallet = svgIcon("wallet", "M4 7h14v12H4zM4 7l11-3v3M14 13h.01")
+    val Bolt = svgIcon("bolt", "M13 3L5 14h6l-1 7 8-11h-6z")
+    val Layers = svgIcon("chain", "M12 4l8 4-8 4-8-4zM4 12l8 4 8-4M4 16l8 4 8-4")
+    val Coin = svgIcon("coin", "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0M12 8v8M9.5 10h5")
+    val User = svgIcon("user", "M15.5 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0M5 20a7 7 0 0 1 14 0")
+    val Link = svgIcon("link", "M10 14l4-4M9 8l2-2a4 4 0 0 1 6 6l-2 2M15 16l-2 2a4 4 0 0 1-6-6l2-2")
+    val Key = svgIcon("key", "M11 15a4 4 0 1 1-8 0 4 4 0 0 1 8 0M10 12l9-9M15 7l3 3")
     val Lock = icon("lock") {
         moveTo(5f, 11f); horizontalLineTo(19f); verticalLineTo(20f); horizontalLineTo(5f); close()
         moveTo(8f, 11f); verticalLineTo(8f); arcTo(

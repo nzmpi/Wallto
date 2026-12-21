@@ -89,10 +89,8 @@ fun ConnectedSitesPage(activity: FragmentActivity, vm: WalletViewModel, onBack: 
             SectionLabel("Connected sites")
             Spacer(Modifier.height(6.dp))
             if (sessions.isEmpty()) {
-                Hairline()
-                Spacer(Modifier.height(12.dp))
-                Text("No connected sites.", fontSize = 15.sp, color = Dim.Mid)
-            }
+                Text("No connected sites.", fontSize = 15.sp, color = Dim.Mid, modifier = Modifier.padding(start = 6.dp))
+            } else ListCard {
             sessions.forEach { s ->
                 SettingsRow(
                     label = s.metaData?.name?.ifBlank { null } ?: "Unknown site",
@@ -106,7 +104,7 @@ fun ConnectedSitesPage(activity: FragmentActivity, vm: WalletViewModel, onBack: 
                     else s.metaData?.url?.removePrefix("https://")?.take(28)
                 ) { toDisconnect = s.topic }
             }
-            if (sessions.isNotEmpty()) Hairline()
+            }
         }
     }
 
