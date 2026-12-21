@@ -1,5 +1,27 @@
 package com.nzm.wallet.core
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.nzm.wallet.ui.riseIn
+import com.nzm.wallet.ui.theme.Tint
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -361,6 +383,28 @@ fun WalletGate(activity: FragmentActivity, vault: Vault, vm: WalletViewModel) {
     }
 }
 
+/** Big tinted tile with an icon and a slow breathing halo: the top of the gate screens. */
+@Composable
+private fun Mark(tint: Tint, icon: ImageVector) {
+    val t = rememberInfiniteTransition(label = "breathe")
+    val halo by t.animateFloat(4f, 14f, infiniteRepeatable(tween(1500), RepeatMode.Reverse), label = "halo")
+    Box(
+        Modifier
+            .size(84.dp)
+            .drawBehind {
+                drawRoundRect(
+                    tint.bg.copy(alpha = 0.35f),
+                    topLeft = Offset(-halo.dp.toPx(), -halo.dp.toPx()),
+                    size = Size(size.width + 2 * halo.dp.toPx(), size.height + 2 * halo.dp.toPx()),
+                    cornerRadius = CornerRadius((28 + halo).dp.toPx())
+                )
+            }
+            .clip(RoundedCornerShape(28.dp))
+            .background(tint.bg),
+        contentAlignment = Alignment.Center
+    ) { Icon(icon, null, Modifier.size(38.dp), tint = tint.fg) }
+}
+
 @Composable
 private fun OnboardingScreen(
     input: String,
@@ -375,23 +419,30 @@ private fun OnboardingScreen(
         Modifier
             .fillMaxSize()
             .systemBarsPadding()
+            .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 24.dp)
     ) {
+        Spacer(Modifier.height(40.dp))
+        Mark(Tint.Blue, Ic.Wallet)
         Spacer(Modifier.height(30.dp))
         ScreenTitle(if (adding) "Add wallet" else "Your wallet")
         Text(
-            if (adding) "The new wallet is kept next to your others. Each has its own phrase or key."
+            if (adding) "Each wallet has its own phrase or key."
             else "Keys are created on this phone and stay on it.",
             fontSize = 15.sp, color = Dim.Mid, modifier = Modifier.padding(top = 8.dp)
         )
-        Spacer(Modifier.height(40.dp))
-        PrimaryButton(if (adding) "Create new wallet" else "Create wallet", onCreate)
         Spacer(Modifier.height(36.dp))
-        Hairline()
-        Spacer(Modifier.height(24.dp))
-        Text("Import an existing wallet", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(12.dp))
+        PrimaryButton(if (adding) "Create new wallet" else "Create wallet", onCreate, Modifier.height(60.dp), icon = Ic.Plus)
+        Row(
+            Modifier.padding(top = 28.dp, bottom = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(Modifier.weight(1f).height(1.dp).background(Dim.Line))
+            Text("or import", fontSize = 13.sp, color = Dim.Mid)
+            Box(Modifier.weight(1f).height(1.dp).background(Dim.Line))
+        }
         OutlinedTextField(
             value = input,
             onValueChange = onInput,
@@ -401,15 +452,17 @@ private fun OnboardingScreen(
             shape = SHAPE,
             modifier = Modifier.fillMaxWidth()
         )
-        Spacer(Modifier.height(12.dp))
-        PrimaryButton("Import", onImport)
         status?.let {
-            Text(it, fontSize = 13.sp, color = Dim.Danger, modifier = Modifier.padding(top = 12.dp))
+            Text(it, fontSize = 13.sp, color = Dim.Danger, modifier = Modifier.padding(start = 4.dp, top = 10.dp))
         }
+        Spacer(Modifier.height(14.dp))
+        OutlineButton("Import", onImport)
 
         if (adding) {
-            Spacer(Modifier.height(60.dp))
-            OutlineButton("Cancel", onCancel)
+            Spacer(Modifier.height(40.dp))
+            TextButton(onClick = onCancel, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text("Cancel", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Dim.Mid)
+            }
         }
     }
 }
@@ -421,64 +474,94 @@ private fun BackupScreen(phrase: String, onDone: () -> Unit) {
         Modifier
             .fillMaxSize()
             .systemBarsPadding()
-            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 24.dp)
     ) {
-        Spacer(Modifier.height(32.dp))
-        ScreenTitle("Write down your recovery phrase")
-        Text(
-            "Anyone with these words can take your funds. Keep them offline. You can show them again in Settings.",
-            fontSize = 15.sp, color = Dim.Mid, modifier = Modifier.padding(top = 8.dp)
-        )
-        Spacer(Modifier.height(28.dp))
-        words.chunked(2).forEachIndexed { row, pair ->
-            Hairline()
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                pair.forEachIndexed { i, w ->
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "${row * 2 + i + 1}",
-                            fontSize = 14.sp,
-                            color = Dim.Mid,
-                            modifier = Modifier.width(28.dp)
-                        )
-                        Text(w, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+        ) {
+            Spacer(Modifier.height(32.dp))
+            ScreenTitle("Write down your recovery phrase")
+            Text(
+                "Anyone with these words can take your funds. Keep them offline.",
+                fontSize = 15.sp, color = Dim.Mid, modifier = Modifier.padding(top = 10.dp)
+            )
+            Spacer(Modifier.height(22.dp))
+            words.chunked(2).forEachIndexed { row, pair ->
+                Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEachIndexed { i, w ->
+                        val n = row * 2 + i
+                        Row(
+                            Modifier
+                                .weight(1f)
+                                .riseIn(n)
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Dim.Chip)
+                                .padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                "${n + 1}", fontSize = 13.sp, color = Dim.Mid,
+                                textAlign = TextAlign.End, modifier = Modifier.width(20.dp)
+                            )
+                            Text(w, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             }
+            Text(
+                "You can show them again in Settings.",
+                fontSize = 13.sp, color = Dim.Mid, modifier = Modifier.padding(start = 4.dp, top = 8.dp)
+            )
         }
-        Hairline()
-        Spacer(Modifier.height(32.dp))
-        PrimaryButton("I wrote it down", onDone)
+        PrimaryButton("I wrote it down", onDone, Modifier.height(60.dp))
     }
 }
 
 @Composable
 private fun LockedScreen(status: String?, onUnlock: () -> Unit) {
+    val t = rememberInfiniteTransition(label = "ring")
+    val ring by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1600)), label = "r")
     Column(
         Modifier
             .fillMaxSize()
             .systemBarsPadding()
-            .padding(20.dp),
+            .padding(start = 28.dp, end = 28.dp, bottom = 56.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(Ic.Lock, null, Modifier.size(40.dp), tint = Dim.Mid)
-        Spacer(Modifier.height(16.dp))
-        Text("Wallet locked", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        Mark(Tint.Blue, Ic.Lock)
+        Text(
+            "Wallet locked", fontSize = 26.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 30.dp)
+        )
         status?.let {
             Text(
-                it, fontSize = 14.sp, color = Dim.Mid, textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 8.dp)
+                it, fontSize = 15.sp, color = Tint.Amber.fg, textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 10.dp)
             )
         }
-        Spacer(Modifier.height(28.dp))
-        PrimaryButton("Unlock", onUnlock, Modifier.widthIn(max = 280.dp))
+        Box(
+            Modifier
+                .padding(top = 44.dp)
+                .size(104.dp)
+                .drawBehind {
+                    // a ring that grows out and fades, inviting a tap
+                    drawCircle(
+                        Tint.Blue.fg.copy(alpha = 0.9f * (1f - ring)),
+                        radius = size.minDimension / 2 * (0.95f + 0.3f * ring),
+                        style = Stroke(2.dp.toPx())
+                    )
+                }
+                .clip(CircleShape)
+                .background(Tint.Blue.bg)
+                .clickable(onClickLabel = "Unlock with fingerprint", onClick = onUnlock),
+            contentAlignment = Alignment.Center
+        ) { Icon(Ic.Fingerprint, "Unlock", Modifier.size(52.dp), tint = Tint.Blue.fg) }
+        Text("Tap to unlock", fontSize = 15.sp, color = Dim.Mid, modifier = Modifier.padding(top = 16.dp))
     }
 }
 
@@ -488,18 +571,33 @@ private fun KeyLostScreen(onReset: () -> Unit) {
         Modifier
             .fillMaxSize()
             .systemBarsPadding()
-            .padding(20.dp),
+            .padding(start = 28.dp, end = 28.dp, bottom = 56.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text("Wallet key lost", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        Mark(Tint.Red, Ic.Warn)
         Text(
-            "Your biometrics changed or the screen lock was removed, so Android deleted the key that protects your wallets. Reset, then restore each one from its recovery phrase or private key.",
-            fontSize = 15.sp, color = Dim.Mid, textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 8.dp)
+            "Wallet key lost", fontSize = 26.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 30.dp)
         )
-        Spacer(Modifier.height(28.dp))
-        OutlineButton("Reset wallets on this device", onReset, Modifier.widthIn(max = 320.dp))
+        Text(
+            "Your biometrics or screen lock changed, so Android deleted the key that protects your wallets. Reset, then restore each one from its phrase or key.",
+            fontSize = 15.sp, color = Dim.Mid, textAlign = TextAlign.Center,
+            modifier = Modifier
+                .padding(top = 12.dp)
+                .widthIn(max = 310.dp)
+        )
+        OutlinedButton(
+            onClick = onReset,
+            modifier = Modifier
+                .padding(top = 32.dp)
+                .widthIn(max = 320.dp)
+                .fillMaxWidth()
+                .height(56.dp),
+            shape = RoundedCornerShape(22.dp),
+            border = BorderStroke(1.5.dp, Dim.Danger),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Dim.Danger)
+        ) { Text("Reset wallets on this device", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
     }
 }
 

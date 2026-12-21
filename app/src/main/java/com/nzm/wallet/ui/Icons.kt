@@ -49,6 +49,11 @@ object Ic {
     val Coin = svgIcon("coin", "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0M12 8v8M9.5 10h5")
     val User = svgIcon("user", "M15.5 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0M5 20a7 7 0 0 1 14 0")
     val Link = svgIcon("link", "M10 14l4-4M9 8l2-2a4 4 0 0 1 6 6l-2 2M15 16l-2 2a4 4 0 0 1-6-6l2-2")
+    val Warn = svgIcon("warn", "M12 4l9 16H3zM12 10v4M12 17v.01")
+    val Fingerprint = svgIcon(
+        "fingerprint",
+        "M7.5 9.5a5 5 0 0 1 9 0M5 13a7 7 0 0 1 14 0M9 14v1a3 3 0 0 0 6 0v-2a3 3 0 0 0-6 0M12 13v3M4.5 7a9.5 9.5 0 0 1 15 0"
+    )
     val Key = svgIcon("key", "M11 15a4 4 0 1 1-8 0 4 4 0 0 1 8 0M10 12l9-9M15 7l3 3")
     val Lock = icon("lock") {
         moveTo(5f, 11f); horizontalLineTo(19f); verticalLineTo(20f); horizontalLineTo(5f); close()
