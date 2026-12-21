@@ -1,5 +1,6 @@
 package com.nzm.wallet.ui
 
+import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
@@ -7,28 +8,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.IconButton
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
-import com.nzm.wallet.ui.theme.Tint
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,37 +19,50 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import com.nzm.wallet.abi.SelectorLookup
 import com.nzm.wallet.dbs.TxRecord
 import com.nzm.wallet.ui.theme.Dim
+import com.nzm.wallet.ui.theme.Tint
 import com.nzm.wallet.utils.Helpers.formatUnits
-import kotlinx.coroutines.delay
 import java.math.BigInteger
 import java.text.DateFormat
 import java.util.Date
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.delay
 
 @Composable
 fun ActivityScreen(activity: FragmentActivity, vm: WalletViewModel, address: String) {
@@ -178,7 +171,7 @@ private fun ActivityRow(vm: WalletViewModel, r: TxRecord, chain: String, modifie
     val isCall = r.kind == "call"
     val to = rememberParty(vm, r.recipient).main
     val note = noteText(r.note)
-    val sub = (if (isCall) note ?: "To $to" else "To $to") + " · " + chain
+    val sub = (if (isCall) note?.lineSequence()?.first() ?: "To $to" else "To $to") + " · " + chain
     Row(
         modifier
             .fillMaxWidth()
@@ -204,9 +197,10 @@ private fun ActivityRow(vm: WalletViewModel, r: TxRecord, chain: String, modifie
             val (text, color) = when (r.status) {
                 0 -> "Pending" to Tint.Amber.fg
                 2 -> "Failed" to Tint.Red.fg
-                else -> DateUtils.getRelativeTimeSpanString(
+                else -> (if (System.currentTimeMillis() - r.createdAt < DateUtils.MINUTE_IN_MILLIS) "Just now"
+                else DateUtils.getRelativeTimeSpanString(
                     r.createdAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS
-                ).toString() to Dim.Mid
+                ).toString()) to Dim.Mid
             }
             Text(text, fontSize = 13.sp, color = color, modifier = if (r.status == 0) Modifier.pulse() else Modifier)
         }
@@ -268,7 +262,7 @@ private fun noteText(note: String?): String? {
     val sel = note?.let { SELECTOR_IN_NOTE.find(it)?.groupValues?.get(1) }
     val name by produceState<String?>(null, sel) {
         value = if (sel == null) null else try {
-            SelectorLookup.guess("0x$sel")?.signature?.substringBefore('(')?.let { "Call $it()" }
+            SelectorLookup.guess("0x$sel")?.signature?.substringBefore('(')?.let { "Call $it" }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -296,28 +290,13 @@ private fun ActivityDetail(
     val action = r.note?.lines()?.firstOrNull()?.let { if (calls.isEmpty()) note else it }
     val st = statusTint(r.status)
 
-    TxPage(
-        onDismiss = onClose,
-        bottom = {
-            if (chain?.explorerUrl != null) {
-                PrimaryButton("View on explorer", { openTx(activity, chain, r.hash) }, Modifier.weight(1f))
-            } else {
-                PrimaryButton("Close", onClose, Modifier.weight(1f))
-            }
-        }
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onClose, modifier = Modifier.offset(x = (-12).dp)) {
-                Icon(Ic.ChevronLeft, "Back", Modifier.size(24.dp))
-            }
+    AppSheet(onClose) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TxTile(r, 46.dp, dot = false)
             Text(
                 if (isCall) r.dapp ?: "Contract call" else "Sent",
                 fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 12.dp)
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
             )
             Row(
                 Modifier
@@ -330,9 +309,8 @@ private fun ActivityDetail(
                 Box(
                     Modifier
                         .size(8.dp)
-                        .clip(CircleShape)
-                        .background(st.fg)
                         .then(if (r.status == 0) Modifier.pulse() else Modifier)
+                        .background(st.fg, CircleShape)
                 )
                 Text(
                     when (r.status) {
@@ -342,83 +320,78 @@ private fun ActivityDetail(
                 )
             }
         }
-
-        if (hasAmount) TxAmount(if (isCall) "Also sent" else "Sent", amountText(r))
-        else TxAmount("Called", action ?: "Contract call")
-
-        TxCard {
-            CopyLine("From", rememberParty(vm, r.sender), r.sender)
-            CopyLine(if (isCall) "Contract" else "To", rememberParty(vm, r.recipient), r.recipient)
-        }
-
-        TxCard {
+        // a plain transfer is already titled "Sent"
+        if (isCall) Text(
+            if (hasAmount) "Also sent" else "Called",
+            fontSize = 15.sp, color = Dim.Label, modifier = Modifier.padding(top = 14.dp)
+        )
+        Text(
+            if (hasAmount) amountText(r) else action ?: "Contract call",
+            fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.8).sp,
+            modifier = Modifier.padding(top = if (isCall) 0.dp else 14.dp, bottom = 6.dp)
+        )
+        CopyParty("From", rememberParty(vm, r.sender))
+        // a batch runs from the account itself: the same address twice says nothing
+        if (!isCall || !r.recipient.equals(r.sender, ignoreCase = true))
+            CopyParty(if (isCall) "Contract" else "To", rememberParty(vm, r.recipient))
+        Box(
+            Modifier
+                .padding(vertical = 8.dp)
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(Dim.MenuLine)
+        )
+        if (chain != null) NetworkRow(chain, 0.dp) else Kv("Network", "Chain ${r.chainId} (not saved)", 0.dp)
+        Kv(
+            "Time",
+            DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM).format(Date(r.createdAt)), 0.dp
+        )
+        if (calls.isNotEmpty()) {
+            val turn by animateFloatAsState(if (callsOpen) 180f else 0f, label = "calls")
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically
+                    .heightIn(min = 40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { callsOpen = !callsOpen },
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Network", fontSize = 15.sp, color = Dim.Mid, modifier = Modifier.weight(1f))
-                if (chain != null) {
-                    com.nzm.wallet.storage.ChainIcon(chain, 22.dp)
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(chain?.name ?: "Chain ${r.chainId} (not saved)", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            }
-            TxRow("Time", DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM).format(Date(r.createdAt)))
-            if (calls.isNotEmpty()) {
-                val turn by animateFloatAsState(if (callsOpen) 180f else 0f, label = "calls")
-                Row(
+                Text("Calls", fontSize = 15.sp, color = Dim.Label, modifier = Modifier.weight(1f))
+                Text(action ?: "", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Dim.Accent)
+                Icon(
+                    Ic.ChevronDown, if (callsOpen) "Hide calls" else "Show calls",
                     Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 36.dp)
-                        .clickable { callsOpen = !callsOpen },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Calls", fontSize = 15.sp, color = Dim.Mid, modifier = Modifier.weight(1f))
-                    Text(action ?: "", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Dim.Accent)
-                    Icon(Ic.ChevronDown, if (callsOpen) "Hide calls" else "Show calls", Modifier
                         .padding(start = 6.dp)
                         .size(16.dp)
-                        .rotate(turn), tint = Dim.Accent)
-                }
-                AnimatedVisibility(callsOpen) {
-                    Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        calls.forEachIndexed { i, c ->
-                            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Box(
-                                    Modifier
-                                        .size(22.dp)
-                                        .clip(CircleShape)
-                                        .background(Tint.Violet.bg),
-                                    contentAlignment = Alignment.Center
-                                ) { Text("${i + 1}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Tint.Violet.fg) }
-                                Text(c, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                            }
+                        .rotate(turn),
+                    tint = Dim.Accent
+                )
+            }
+            AnimatedVisibility(callsOpen) {
+                Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    calls.forEachIndexed { i, c ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            CallNumber(i + 1, c)
+                            Text(c, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         }
                     }
                 }
-            } else if (isCall && hasAmount && action != null) {
-                TxRow("Action", action)
             }
-        }
-
-        TxCard {
-            r.tokenAddress?.let { CopyLine("Token contract", null, it) }
-            CopyLine("Transaction hash", null, r.hash)
-        }
-
-        Text(
-            "Remove from history",
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Dim.Danger,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .clickable { confirmRemove = true }
-                .padding(vertical = 14.dp)
+        } else if (isCall && hasAmount && action != null) Kv("Action", action, 0.dp)
+        r.tokenAddress?.let { CopyBlock("Token contract", it) }
+        CopyBlock("Transaction hash", r.hash)
+        if (chain?.explorerUrl != null) PrimaryButton(
+            "View on explorer", { openTx(activity, chain, r.hash) }, Modifier.padding(top = 12.dp)
         )
+        TextButton(
+            onClick = { confirmRemove = true },
+            modifier = Modifier
+                .padding(top = 4.dp)
+                .fillMaxWidth()
+        ) { Text("Remove from history", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Dim.Danger) }
     }
 
     if (confirmRemove) {
@@ -432,45 +405,6 @@ private fun ActivityDetail(
                 confirmRemove = false; onClose()
             },
             onDismiss = { confirmRemove = false }
-        )
-    }
-}
-
-/** A tap-to-copy line: label, then a name (if known) and the full value in mono. */
-@Composable
-private fun CopyLine(label: String, party: Party?, value: String) {
-    val context = LocalContext.current
-    var copied by remember { mutableStateOf(false) }
-    LaunchedEffect(copied) {
-        if (copied) {
-            delay(1500.milliseconds); copied = false
-        }
-    }
-    val pop by animateFloatAsState(if (copied) 1f else 0f, spring(dampingRatio = 0.4f), label = "pop")
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClickLabel = "Copy $label") {
-                context.getSystemService(ClipboardManager::class.java)
-                    .setPrimaryClip(ClipData.newPlainText(label, value))
-                copied = true
-            }
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        if (party != null) Letter(party.main, 36.dp)
-        Column(Modifier.weight(1f)) {
-            Text(label, fontSize = 13.sp, color = Dim.Mid)
-            if (party != null && party.sub != null) Text(party.main, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Text(value, fontSize = 12.5.sp, fontFamily = FontFamily.Monospace, lineHeight = 18.sp)
-        }
-        Icon(
-            if (copied) Ic.Check else Ic.Copy, if (copied) "Copied" else null,
-            Modifier
-                .size(20.dp)
-                .graphicsLayer { scaleX = 1f + 0.25f * pop; scaleY = 1f + 0.25f * pop },
-            tint = if (copied) Tint.Green.fg else Dim.Mid
         )
     }
 }

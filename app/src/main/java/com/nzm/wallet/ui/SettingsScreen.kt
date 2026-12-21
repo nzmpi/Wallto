@@ -1,11 +1,9 @@
 package com.nzm.wallet.ui
 
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import com.nzm.wallet.ui.theme.Tint
 import android.content.Context
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,16 +14,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -35,12 +32,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
+import com.nzm.wallet.chain.SimKey
 import com.nzm.wallet.dbs.Chain
 import com.nzm.wallet.dbs.Contact
 import com.nzm.wallet.dbs.Token
@@ -50,10 +51,10 @@ import com.nzm.wallet.storage.ChainIcon
 import com.nzm.wallet.storage.IconStore
 import com.nzm.wallet.storage.Vault
 import com.nzm.wallet.ui.theme.Dim
+import com.nzm.wallet.ui.theme.Tint
 import com.nzm.wallet.utils.Constants.SHAPE
 import com.nzm.wallet.utils.Helpers
 import com.nzm.wallet.utils.Helpers.shortAddress
-import com.nzm.wallet.chain.SimKey
 import com.nzm.wallet.wc.WcService
 import kotlinx.coroutines.launch
 import org.web3j.crypto.Keys
@@ -125,7 +126,7 @@ private fun SettingsRoot(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, bottom = LocalNavPad.current)
+            .padding(start = 16.dp, end = 16.dp, bottom = LocalNavPad.current)
             .padding(top = 12.dp)
     ) {
         ScreenTitle("Settings")
@@ -133,7 +134,7 @@ private fun SettingsRoot(
             SettingsRow("Manage wallets", "${vm.wallets.size}", icon = Ic.Wallet, tint = Tint.Blue) {
                 onPage(SettingsPage.Wallets)
             }
-            SettingsRow("Smart account (EIP-7702)", "Change", icon = Ic.Bolt, tint = Tint.Amber) {
+            SettingsRow("Smart account (EIP-7702)", null, icon = Ic.Bolt, tint = Tint.Amber) {
                 if (chain != null) delegation = true
             }
         }
@@ -183,33 +184,29 @@ private fun SettingsRoot(
         Spacer(Modifier.height(24.dp))
     }
     if (lockDialog) {
-        AlertDialog(
-            onDismissRequest = { lockDialog = false },
-            title = { Text("Lock after") },
-            text = {
-                Column {
-                    LOCK_OPTIONS.forEach { (ms, label) ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .clickable { vm.setLockAfter(ms); lockDialog = false },
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(selected = ms == vm.lockAfterMs, onClick = null)
-                            Spacer(Modifier.width(12.dp))
-                            Text(label, color = Dim.Ink)
-                        }
-                    }
+        AppSheet({ lockDialog = false }) {
+            Text("Lock after", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp))
+            LOCK_OPTIONS.forEach { (ms, label) ->
+                val on = ms == vm.lockAfterMs
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(if (on) Dim.SheetButton else Color.Transparent)
+                        .selectable(on, role = Role.RadioButton) { vm.setLockAfter(ms); lockDialog = false }
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    if (on) Icon(Ic.Check, null, Modifier.size(20.dp), tint = Dim.Accent)
                 }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { lockDialog = false }) { Text("Close") } }
-        )
+            }
+        }
     }
     if (keyDialog) PriceKeyDialog(vm) { keyDialog = false }
-    if (reownDialog) ReownDialog(activity) { reownDialog = false }
-    if (alchemyDialog) AlchemyDialog(ctx) { alchemyDialog = false }
+    if (reownDialog) ReownDialog(activity) { reownDialog = false; reownProjectId = WcService.projectId(activity) }
+    if (alchemyDialog) AlchemyDialog(ctx) { alchemyDialog = false; alchemyKey = SimKey.get(ctx) }
     if (delegation && chain != null) {
         DelegationDialog(activity, vault, vm, chain, address) { delegation = false }
     }
@@ -223,7 +220,7 @@ private fun WalletsPage(vm: WalletViewModel, onBack: () -> Unit) {
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, bottom = LocalNavPad.current)
+            .padding(start = 16.dp, end = 16.dp, bottom = LocalNavPad.current)
             .padding(top = 12.dp)
     ) {
         PageHeader("Wallets", onBack)
@@ -240,7 +237,7 @@ private fun WalletsPage(vm: WalletViewModel, onBack: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Letter(w.name, 40.dp)
+                Letter(w.name, 40.dp, w.address)
                 Column(Modifier.weight(1f)) {
                     Text(w.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Text(
@@ -252,8 +249,8 @@ private fun WalletsPage(vm: WalletViewModel, onBack: () -> Unit) {
                     Text(
                         "Active",
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Dim.Accent
+                        fontWeight = FontWeight.SemiBold,
+                        color = Tint.Green.fg
                     )
                 }
                 IconButton(onClick = { vm.deleteWalletRequest = w.id }) {
@@ -268,7 +265,7 @@ private fun WalletsPage(vm: WalletViewModel, onBack: () -> Unit) {
             fontSize = 13.sp, color = Dim.Mid
         )
         Spacer(Modifier.height(24.dp))
-        OutlineButton("Add wallet", onClick = { vm.addWalletRequest = true }, icon = Ic.Plus)
+        OutlineButton("Add wallet", onClick = { vm.addWalletRequest = true }, icon = Ic.Plus, iconTint = Dim.Accent)
         Spacer(Modifier.height(24.dp))
     }
 
@@ -285,20 +282,15 @@ private fun WalletsPage(vm: WalletViewModel, onBack: () -> Unit) {
 @Composable
 private fun WalletRenameDialog(wallet: WalletRow, onDone: (String?) -> Unit) {
     var name by remember { mutableStateOf(wallet.name) }
-    AlertDialog(
-        onDismissRequest = { onDone(null) },
-        title = { Text("Rename wallet") },
-        text = {
-            OutlinedTextField(
-                name, { name = it.take(24) }, label = { Text("Name") },
-                singleLine = true, modifier = Modifier.fillMaxWidth()
-            )
-        },
-        confirmButton = {
-            TextButton(enabled = name.isNotBlank(), onClick = { onDone(name) }) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = { onDone(null) }) { Text("Cancel") } }
-    )
+    SheetDialog(
+        "Rename wallet", { onDone(null) }, shortAddress(wallet.address).takeIf { wallet.address.isNotBlank() },
+        buttons = { SheetButtons({ onDone(null) }, { onDone(name) }, enabled = name.isNotBlank()) }
+    ) {
+        OutlinedTextField(
+            name, { name = it.take(24) }, label = { Text("Name") },
+            singleLine = true, modifier = Modifier.fillMaxWidth(), shape = SHAPE
+        )
+    }
 }
 
 @Composable
@@ -312,11 +304,11 @@ private fun ChainsPage(vm: WalletViewModel, onBack: () -> Unit) {
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, bottom = LocalNavPad.current)
+            .padding(start = 16.dp, end = 16.dp, bottom = LocalNavPad.current)
             .padding(top = 12.dp)
     ) {
         PageHeader("Chains", onBack)
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(12.dp))
         if (vm.chains.isNotEmpty()) ListCard {
         vm.chains.forEach { c ->
             Row(
@@ -329,9 +321,7 @@ private fun ChainsPage(vm: WalletViewModel, onBack: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                com.nzm.wallet.storage.ChainIcon(c, 40.dp)
-                ChainIcon(c, 28.dp)
-                Spacer(Modifier.width(10.dp))
+                ChainIcon(c, 40.dp)
                 Column(Modifier.weight(1f)) {
                     Text(c.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     Text(
@@ -347,8 +337,12 @@ private fun ChainsPage(vm: WalletViewModel, onBack: () -> Unit) {
             }
         }
         }
-        Spacer(Modifier.height(24.dp))
-        OutlineButton("Add chain", onClick = { adding = true }, icon = Ic.Plus)
+        Text(
+            "Tap a chain to edit it.", fontSize = 13.sp, color = Dim.Mid,
+            modifier = Modifier.padding(start = 6.dp, top = 12.dp)
+        )
+        Spacer(Modifier.height(16.dp))
+        OutlineButton("Add chain", onClick = { adding = true }, icon = Ic.Plus, iconTint = Dim.Accent)
         Spacer(Modifier.height(24.dp))
     }
 
@@ -392,7 +386,7 @@ private fun TokensPage(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, bottom = LocalNavPad.current)
+            .padding(start = 16.dp, end = 16.dp, bottom = LocalNavPad.current)
             .padding(top = 12.dp)
     ) {
         PageHeader(if (chain != null) "Tokens on ${chain.name}" else "Tokens", onBack)
@@ -412,9 +406,7 @@ private fun TokensPage(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                if (chain != null) com.nzm.wallet.storage.AssetIcon(chain, t, 40.dp, t.symbol.take(1).uppercase())
-                AssetIcon(chain, t, 28.dp, t.symbol.take(1).uppercase())
-                Spacer(Modifier.width(10.dp))
+                AssetIcon(chain, t, 40.dp, t.symbol.take(1).uppercase())
                 Column(Modifier.weight(1f)) {
                     Text(t.symbol, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     Text(shortAddress(t.address), fontSize = 13.sp, color = Dim.Mid)
@@ -426,13 +418,13 @@ private fun TokensPage(
         }
         }
         Spacer(Modifier.height(24.dp))
-        OutlineButton("Add token", onClick = { adding = true }, icon = Ic.Plus)
+        OutlineButton("Add token", onClick = { adding = true }, icon = Ic.Plus, iconTint = Dim.Accent)
         Spacer(Modifier.height(24.dp))
     }
 
     if (adding && chain != null) TokenDialog(chain, vm.tokenRepo) { adding = false }
     info?.let { t ->
-        if (chain != null) TokenInfoDialog(activity, chain, t, address) { info = null }
+        if (chain != null) TokenInfoDialog(activity, vm, chain, t, address) { info = null }
     }
     removing?.let { t ->
         ConfirmDialog(
@@ -450,134 +442,53 @@ private fun TokensPage(
     }
 }
 
+/** One secret field with Save, and Remove when it is already set. */
 @Composable
-private fun PriceKeyDialog(vm: WalletViewModel, onClose: () -> Unit) {
-    var text by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("CoinGecko API key") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Demo key. Dollar prices for mainnets load once a day and when you press refresh. The key is stored encrypted on this phone.")
-                vm.priceError?.let { Text(it, color = Dim.Danger) }
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    label = { Text(if (vm.priceKeySet) "New key" else "API key") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    shape = SHAPE,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = text.isNotBlank(),
-                onClick = { vm.setPriceKey(text); onClose() }) { Text("Save") }
-        },
-        dismissButton = {
-            Row {
-                if (vm.priceKeySet) {
-                    TextButton(onClick = { vm.setPriceKey(null); onClose() }) {
-                        Text(
-                            "Remove",
-                            color = Dim.Danger
-                        )
-                    }
-                }
-                TextButton(onClick = onClose) { Text("Cancel") }
-            }
+private fun KeyDialog(
+    title: String, text: String, label: String, isSet: Boolean,
+    onSave: (String?) -> Unit, onClose: () -> Unit, error: String? = null
+) {
+    var value by remember { mutableStateOf("") }
+    SheetDialog(
+        title, onClose, text,
+        buttons = {
+            SheetButtons(onClose, { onSave(value) }, enabled = value.isNotBlank(), extra = if (!isSet) null else {
+                { OutlineButton("Remove", { onSave(null) }, Modifier.weight(1f), danger = true) }
+            })
         }
+    ) {
+        error?.let { Text(it, fontSize = 14.sp, color = Dim.Danger) }
+        OutlinedTextField(
+            value, { value = it }, singleLine = true, label = { Text(label) },
+            visualTransformation = PasswordVisualTransformation(),
+            shape = SHAPE, modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun PriceKeyDialog(vm: WalletViewModel, onClose: () -> Unit) = KeyDialog(
+    "CoinGecko API key", "Demo key, for dollar prices. Stored encrypted on this phone.",
+    if (vm.priceKeySet) "New key" else "API key", vm.priceKeySet,
+    { vm.setPriceKey(it); onClose() }, onClose, vm.priceError
+)
+
+@Composable
+internal fun ReownDialog(activity: FragmentActivity, onClose: () -> Unit) {
+    val isSet = WcService.projectId(activity) != null
+    KeyDialog(
+        "Reown project ID", "Restart the app after saving.", if (isSet) "New ID" else "Project ID", isSet,
+        { WcService.setProjectId(activity, it); onClose() }, onClose
     )
 }
 
 @Composable
-private fun ReownDialog(activity: FragmentActivity, onClose: () -> Unit) {
-    var text by remember { mutableStateOf("") }
-    val idSet = WcService.projectId(activity) != null
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("Reown project ID") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Restart the app after saving. Leave empty and save to remove it.")
-                OutlinedTextField(
-                    value = text, onValueChange = { text = it }, singleLine = true,
-                    label = { Text(if (idSet) "New ID" else "Project ID") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = SHAPE
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = text.isNotBlank(),
-                onClick = {
-                    WcService.setProjectId(activity, text)
-                    onClose()
-                }) { Text("Save") }
-        },
-        dismissButton = {
-            Row {
-                if (idSet) {
-                    TextButton(onClick = { WcService.setProjectId(activity, null); onClose() }) {
-                        Text(
-                            "Remove",
-                            color = Dim.Danger
-                        )
-                    }
-                }
-                TextButton(onClick = onClose) { Text("Cancel") }
-            }
-        }
-    )
-}
-
-@Composable
-private fun AlchemyDialog(ctx: Context, onClose: () -> Unit) {
-    var text by remember { mutableStateOf("") }
-    val keySet = SimKey.get(ctx) != null
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("Alchemy API key") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    "Used only when you tap Simulation. Alchemy then sees the sender, contract, value and data of that transaction. " +
-                            "The key is stored encrypted on this phone. Free keys: dashboard.alchemy.com",
-                    fontSize = 14.sp
-                )
-                OutlinedTextField(
-                    text, { text = it }, singleLine = true,
-                    label = { Text(if (keySet) "New key" else "API key") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth(), shape = SHAPE
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = text.isNotBlank(),
-                onClick = {
-                    SimKey.set(ctx, text)
-                    onClose()
-                }) { Text("Save") }
-        },
-        dismissButton = {
-            Row {
-                if (keySet) {
-                    TextButton(onClick = { SimKey.set(ctx, null); onClose() }) {
-                        Text(
-                            "Remove",
-                            color = Dim.Danger
-                        )
-                    }
-                }
-                TextButton(onClick = onClose) { Text("Cancel") }
-            }
-        }
+internal fun AlchemyDialog(ctx: Context, onClose: () -> Unit) {
+    val isSet = SimKey.get(ctx) != null
+    KeyDialog(
+        "Alchemy API key",
+        "Used only when you tap Simulation: Alchemy then sees that transaction. Stored encrypted on this phone. Free keys: dashboard.alchemy.com",
+        if (isSet) "New key" else "API key", isSet, { SimKey.set(ctx, it); onClose() }, onClose
     )
 }
 
@@ -591,7 +502,7 @@ private fun ContactsPage(vm: WalletViewModel, onBack: () -> Unit) {
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, bottom = LocalNavPad.current)
+            .padding(start = 16.dp, end = 16.dp, bottom = LocalNavPad.current)
             .padding(top = 12.dp)
     ) {
         PageHeader("Contacts", onBack)
@@ -616,7 +527,7 @@ private fun ContactsPage(vm: WalletViewModel, onBack: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Letter(c.name, 40.dp)
+                Letter(c.name, 40.dp, c.address)
                 Column(Modifier.weight(1f)) {
                     Text(c.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     Text(
@@ -631,7 +542,7 @@ private fun ContactsPage(vm: WalletViewModel, onBack: () -> Unit) {
         }
         }
         Spacer(Modifier.height(24.dp))
-        OutlineButton("Add contact", onClick = { adding = true }, icon = Ic.Plus)
+        OutlineButton("Add contact", onClick = { adding = true }, icon = Ic.Plus, iconTint = Dim.Accent)
         Spacer(Modifier.height(24.dp))
     }
 
@@ -658,38 +569,29 @@ private fun ContactEditDialog(vm: WalletViewModel, existing: Contact?, onClose: 
     var address by remember { mutableStateOf(existing?.address ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(if (existing == null) "Add contact" else "Edit contact") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    name, { name = it.take(32) }, label = { Text("Name") },
-                    singleLine = true, modifier = Modifier.fillMaxWidth(),
-                    shape = SHAPE
-                )
-                OutlinedTextField(
-                    address, { address = it.trim() }, label = { Text("Address") },
-                    enabled = existing == null, modifier = Modifier.fillMaxWidth(),
-                    shape = SHAPE
-                )
-                error?.let { Text(it, color = Dim.Danger) }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
+    SheetDialog(
+        if (existing == null) "Add contact" else "Edit contact", onClose,
+        buttons = {
+            SheetButtons(onClose, {
                 when {
                     name.isBlank() -> error = "Enter a name"
                     !Helpers.isValidAddress(address) -> error = "Invalid address or checksum"
                     else -> {
-                        vm.saveContact(
-                            Contact(Keys.toChecksumAddress(address), name.trim(), existing?.ens)
-                        )
+                        vm.saveContact(Contact(Keys.toChecksumAddress(address), name.trim(), existing?.ens))
                         onClose()
                     }
                 }
-            }) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } }
-    )
+            })
+        }
+    ) {
+        OutlinedTextField(
+            name, { name = it.take(32); error = null }, label = { Text("Name") },
+            singleLine = true, modifier = Modifier.fillMaxWidth(), shape = SHAPE
+        )
+        OutlinedTextField(
+            address, { address = it.trim(); error = null }, label = { Text("Address") },
+            enabled = existing == null, modifier = Modifier.fillMaxWidth(), shape = SHAPE
+        )
+        error?.let { Text(it, fontSize = 14.sp, color = Dim.Danger) }
+    }
 }

@@ -4,18 +4,14 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.fragment.app.FragmentActivity
 import com.nzm.wallet.chain.SendTx
 import com.nzm.wallet.dbs.Chain
-import com.nzm.wallet.ui.theme.Dim
 import kotlinx.coroutines.CancellationException
 
 @Composable
@@ -37,28 +33,13 @@ internal fun rememberTxResult(chain: Chain, hash: String?): String {
     return result
 }
 
-@Composable
-internal fun TxStatusCard(result: String, hash: String) {
-    TxCard {
-        TxRow(
-            "Status", result,
-            when {
-                result == "Confirmed" -> TxOk
-                result.startsWith("FAILED") -> Dim.Danger
-                else -> Dim.Ink
-            }
-        )
-        TxLine()
-        TxLabel("Transaction hash")
-        TxMono(hash)
-        Spacer(Modifier.height(4.dp))
-    }
+internal fun openTx(activity: FragmentActivity, chain: Chain, hash: String) {
+    openLink(activity, "${chain.explorerUrl ?: return}/tx/$hash")
 }
 
-internal fun openTx(activity: FragmentActivity, chain: Chain, hash: String) {
-    val base = chain.explorerUrl ?: return
+internal fun openLink(activity: FragmentActivity, url: String) {
     try {
-        activity.startActivity(Intent(Intent.ACTION_VIEW, "$base/tx/$hash".toUri()))
+        activity.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
     } catch (_: ActivityNotFoundException) {
         Toast.makeText(activity, "No app can open web links", Toast.LENGTH_SHORT).show()
     }

@@ -274,4 +274,48 @@ class WcSignerTest {
             refusedCode("""[{"chainId":"0x10000000000000001","calls":[{"to":"$other"}]}]""")
         )
     }
+
+    // ---- permits: what the page shows must be what gets signed ----
+
+    private fun permit(type: String, message: String, primary: String = "Permit") = WcSigner.parseTyped(
+        """["$me", {"primaryType":"$primary","types":{"$primary":[$type],
+            "PermitDetails":[{"name":"token","type":"address"},{"name":"amount","type":"uint160"},{"name":"expiration","type":"uint48"}]},
+            "domain":{"name":"USD Coin","chainId":1,"verifyingContract":"$usdc"},"message":$message}]""", me
+    )
+
+    private val erc2612 = """{"name":"spender","type":"address"},{"name":"value","type":"uint256"},{"name":"deadline","type":"uint256"}"""
+
+    @Test
+    fun permitReadsErc2612() {
+        val p = WcSigner.permitOf(permit(erc2612, """{"spender":"$other","value":"$MAX_UINT","deadline":1893456000}"""))!!
+        assertEquals(usdc, p.token)
+        assertEquals(other, p.spender)
+        assertEquals(MAX_UINT, p.amount)
+        assertEquals(BigInteger("1893456000"), p.expires)
+    }
+
+    @Test
+    fun permitReadsPermit2Single() {
+        val p = WcSigner.permitOf(
+            permit(
+                """{"name":"details","type":"PermitDetails"},{"name":"spender","type":"address"}""",
+                """{"details":{"token":"$usdc","amount":"0x10","expiration":"99"},"spender":"$other"}""", "PermitSingle"
+            )
+        )!!
+        assertEquals(usdc, p.token)
+        assertEquals(BigInteger("16"), p.amount)
+    }
+
+    @Test
+    fun permitIgnoresFieldsTheSignedTypeDoesNotDeclare() {
+        // DAI style: "allowed" is what is signed, "value" is decoration
+        val dai = """{"name":"spender","type":"address"},{"name":"allowed","type":"bool"},{"name":"deadline","type":"uint256"}"""
+        assertNull(WcSigner.permitOf(permit(dai, """{"spender":"$other","allowed":true,"value":"0","deadline":1}""")))
+    }
+
+    @Test
+    fun permitRefusesRoundedAmountsAndOtherTypes() {
+        assertNull(WcSigner.permitOf(permit(erc2612, """{"spender":"$other","value":1.5e30,"deadline":1}""")))
+        assertNull(WcSigner.permitOf(permit(erc2612, """{"spender":"$other","value":"1","deadline":1}""", "Order")))
+    }
 }

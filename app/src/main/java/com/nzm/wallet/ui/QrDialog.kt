@@ -1,34 +1,20 @@
 package com.nzm.wallet.ui
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
-import com.nzm.wallet.ui.theme.Dim
-import com.nzm.wallet.ui.theme.Tint
-import kotlinx.coroutines.delay
-import kotlin.time.Duration.Companion.milliseconds
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,19 +23,29 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.set
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
-import androidx.core.graphics.createBitmap
-import androidx.core.graphics.set
+import com.nzm.wallet.ui.theme.Dim
+import com.nzm.wallet.ui.theme.Tint
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.delay
 
 /** Receive sheet: wallet name, QR with the wallet's letter in the middle, grouped address, Copy. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QrDialog(name: String, address: String, onDismiss: () -> Unit) {
     val qr = remember(address) { qrBitmap(address) }
@@ -61,20 +57,8 @@ fun QrDialog(name: String, address: String, onDismiss: () -> Unit) {
         }
     }
     val bg by animateColorAsState(if (copied) Tint.Green.fg else Dim.Accent, label = "copy")
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Dim.Raised,
-        contentColor = Dim.Ink,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
-    ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
+    AppSheet(onDismiss) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(name, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Box(
                 Modifier
@@ -93,7 +77,7 @@ fun QrDialog(name: String, address: String, onDismiss: () -> Unit) {
                         .background(QR_LIGHT)
                         .padding(5.dp),
                     contentAlignment = Alignment.Center
-                ) { Letter(name, 42.dp) }
+                ) { Letter(name, 42.dp, address) }
             }
             // 0x, then groups of 4; the ends are coloured so they are easy to compare
             val parts = listOf("0x") + address.removePrefix("0x").chunked(4)

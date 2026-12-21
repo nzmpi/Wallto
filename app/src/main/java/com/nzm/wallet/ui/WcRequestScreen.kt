@@ -1,17 +1,11 @@
 package com.nzm.wallet.ui
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,13 +14,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.fragment.app.FragmentActivity
 import com.nzm.wallet.abi.SelectorLookup
 import com.nzm.wallet.chain.SendTx
@@ -34,6 +25,7 @@ import com.nzm.wallet.dbs.Chain
 import com.nzm.wallet.dbs.Token
 import com.nzm.wallet.storage.Vault
 import com.nzm.wallet.ui.theme.Dim
+import com.nzm.wallet.ui.theme.Tint
 import com.nzm.wallet.utils.Constants.MAX_UINT
 import com.nzm.wallet.utils.Helpers.fmt
 import com.nzm.wallet.utils.Helpers.shortAddress
@@ -46,9 +38,9 @@ import com.nzm.wallet.wc.WcService
 import com.nzm.wallet.wc.WcSigner
 import com.nzm.wallet.wc.WcTx
 import com.reown.walletkit.client.Wallet
+import java.math.BigInteger
 import kotlinx.coroutines.CancellationException
 import org.web3j.utils.Numeric
-import java.math.BigInteger
 
 /** Returns (line, blocked). Blocked sites cannot be approved. */
 internal fun verdict(v: Wallet.Model.VerifyContext): Pair<String, Boolean> = when {
@@ -238,7 +230,7 @@ fun WcRequestScreen(
     val title = when (parsed) {
         is Parsed.Msg -> "Sign message"
         is Parsed.Typed -> "Sign typed data"
-        is Parsed.Tx -> "Send transaction"
+        is Parsed.Tx -> if (summary?.isTransfer == true) "Send transaction" else "Contract call"
         is Parsed.Bad -> "Request"
     }
     val canApprove = !blocked && !busy && when (parsed) {
@@ -275,263 +267,140 @@ fun WcRequestScreen(
         }
     }
 
-    Dialog(
-        onDismissRequest = { reject() },
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            dismissOnClickOutside = false,
-            // dialogs are separate windows: FLAG_SECURE on the activity does not cover them
-            securePolicy = SecureFlagPolicy.SecureOn
-        )
+    TxPage(
+        onDismiss = { reject() },
+        bottom = {
+            if (parsed is Parsed.Bad) OutlineButton("Close", { reject() }, Modifier.weight(1f))
+            else {
+                OutlineButton("Reject", { reject() }, Modifier.weight(1f))
+                PrimaryButton(
+                    if (busy) "Working…" else if (parsed is Parsed.Tx) "Sign & send" else "Sign",
+                    { approve() }, Modifier.weight(1.6f),
+                    icon = if (parsed is Parsed.Tx) Ic.Send else Ic.Check,
+                    enabled = canApprove,
+                    color = if (verified) Dim.Accent else Dim.Danger
+                )
+            }
+        }
     ) {
-        Surface(Modifier.fillMaxSize(), color = Dim.Bg, contentColor = Dim.Ink) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .systemBarsPadding()
-            ) {
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp)
-                        .padding(top = 12.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    PageHeader(title) { reject() }
-
-                    WcSiteHeader(
-                        name = site?.name,
-                        url = site?.url,
-                        verified = verified,
-                        warn = warn,
-                        blocked = blocked,
-                        otherWallet = session.otherWallet,
-                        onDisconnect = { if (!busy) WcService.disconnect(req.topic) }
-                    )
-
-                    // amount
-                    if (summary != null && chain != null) {
-                        Column(Modifier.padding(top = 8.dp, bottom = 4.dp)) {
-                            Text(
-                                if (summary.amount == null) "" else summary.verb,
-                                fontSize = 15.sp,
-                                color = if (summary.danger) Dim.Danger else Dim.Mid
-                            )
-                            Text(
-                                summary.amount ?: summary.verb,
-                                fontSize = if (summary.amount == null) 24.sp else 30.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (summary.danger) Dim.Danger else Dim.Ink
-                            )
-                            val raw = summary.fiatRaw
-                            val fiat = when {
-                                raw == null || chain.chainId != vm.selected?.chainId -> null
-                                summary.fiatNative -> vm.fiat(null, raw)
-                                summary.fiatToken != null -> vm.fiat(summary.fiatToken, raw)
-                                else -> null
-                            }
-                            fiat?.let { Text(it, fontSize = 16.sp, color = Dim.Mid) }
-                        }
-                    }
-
-                    when (parsed) {
-                        is Parsed.Bad -> WarnCard(parsed.why)
-                        else -> {}
-                    }
-
-                    // from / to
-                    if (parsed !is Parsed.Bad && signerNow != null) {
-                        TxCard {
-                            TxPartyRow(
-                                if (parsed is Parsed.Tx) "From" else "Wallet",
-                                rememberParty(vm, signerNow)
-                            )
-                            if (summary?.party != null) {
-                                TxLine()
-                                TxPartyRow(summary.partyLabel, rememberParty(vm, summary.party))
-                            }
-                        }
-                    }
-
-                    // value sent along with a contract call
-                    if (summary != null && chain != null && !summary.plain && parsed is Parsed.Tx && parsed.t.value.signum() > 0
-                        && !(summary.fiatNative && summary.amount != null)
-                    ) {
-                        TxCard {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text("Also sends", fontSize = 15.sp, color = Dim.Mid)
-                                Text(
-                                    shortAmount(
-                                        parsed.t.value,
-                                        chain.decimals
-                                    ) + " " + chain.symbol,
-                                    fontSize = 15.sp, fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-                    }
-
-                    if (chain != null) TxNetworkCard(chain)
-
-                    // what the request is, in words
-                    when (parsed) {
-                        is Parsed.Msg -> TxCard {
-                            Text("Message", fontSize = 14.sp, color = Dim.Mid)
-                            Spacer(Modifier.height(6.dp))
-                            if (!parsed.m.isText) Text(
-                                "Binary data, not readable text:",
-                                color = Dim.Danger,
-                                fontSize = 14.sp
-                            )
-                            TxMono(parsed.m.text)
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                "Signing proves you own this address. It does not move funds.",
-                                fontSize = 13.sp,
-                                color = Dim.Mid
-                            )
-                        }
-
-                        is Parsed.Typed -> {
-                            if (parsed.t.looksLikePermit) WarnCard(
-                                "This signature can let someone spend your tokens without a transaction. " +
-                                        "Only sign it on a site you trust."
-                            )
-                            TxCard {
-                            Text("Type: ${parsed.t.primaryType}", fontWeight = FontWeight.SemiBold)
-                            parsed.t.domainName?.let { Text("Domain: $it", fontSize = 14.sp) }
-                            parsed.t.verifyingContract?.let {
-                                Text(
-                                    "Contract: $it",
-                                    fontSize = 13.sp,
-                                    color = Dim.Mid
-                                )
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            TxMono(parsed.t.pretty)
-                            }
-                        }
-
-                        is Parsed.Tx -> {
-                            if (summary != null && !summary.plain && !summary.isTransfer) {
-                                val (desc, danger) = WcSigner.describe(parsed.t, tokens)
-                                if ("Not decoded" !in desc) {
-                                    TxCard {
-                                        Text(
-                                            desc,
-                                            color = if (danger) Dim.Danger else Dim.Ink,
-                                            fontSize = 14.sp
-                                        )
-                                    }
-                                }
-                            }
-                            guess?.let { GuessCard(it) }
-                        }
-
-                        else -> {}
-                    }
-
-                    if (parsed is Parsed.Tx && chain != null) {
-                        TxFeeCard(
-                            vm,
-                            chain,
-                            editor,
-                            busy,
-                            waiting = if (error == null) "Preparing…" else "Unavailable"
-                        )
-                    }
-
-                    if (parsed is Parsed.Tx && chain != null) editor.plan?.let {
-                        SimulationCard(
-                            vm,
-                            chain,
-                            it
-                        )
-                    }
-
-                    if (parsed !is Parsed.Bad) {
-                        TxAdvanced {
-                            when (parsed) {
-                                is Parsed.Tx -> {
-                                    if (editor.plan != null) {
-                                        TxPlanRows(editor, busy)
-                                        summary?.exact?.let {
-                                            TxLabel("Exact amount", top = 12)
-                                            TxMono(it)
-                                        }
-                                    }
-                                    Text(
-                                        "To",
-                                        fontSize = 15.sp,
-                                        color = Dim.Mid,
-                                        modifier = Modifier.padding(vertical = 8.dp)
-                                    )
-                                    TxMono(parsed.t.to)
-                                    Text(
-                                        "Data",
-                                        fontSize = 15.sp,
-                                        color = Dim.Mid,
-                                        modifier = Modifier.padding(vertical = 8.dp)
-                                    )
-                                    if (parsed.t.data.isEmpty()) Text(
-                                        "No data",
-                                        fontSize = 14.sp
-                                    ) else TxMono(parsed.t.data)
-                                }
-
-                                is Parsed.Msg -> {
-                                    Text(
-                                        "Raw message (hex)",
-                                        fontSize = 15.sp,
-                                        color = Dim.Mid,
-                                        modifier = Modifier.padding(vertical = 8.dp)
-                                    )
-                                    TxMono(Numeric.toHexString(parsed.m.bytes))
-                                }
-
-                                is Parsed.Typed -> {
-                                    Text(
-                                        "Raw typed data",
-                                        fontSize = 15.sp,
-                                        color = Dim.Mid,
-                                        modifier = Modifier.padding(vertical = 8.dp)
-                                    )
-                                    TxMono(parsed.t.json.stripFormat())
-                                }
-                            }
-                        }
-                    }
-
-                    error?.let { Text(it, color = Dim.Danger, fontSize = 14.sp) }
+        ReviewHeader(title) { reject() }
+        WcSiteHeader(
+            name = site?.name,
+            url = site?.url,
+            verified = verified,
+            warn = warn,
+            blocked = blocked,
+            otherWallet = session.otherWallet,
+            onDisconnect = { if (!busy) WcService.disconnect(req.topic) }
+        )
+        when (parsed) {
+            is Parsed.Bad -> WarnCard(parsed.why)
+            is Parsed.Msg -> MessageBody(parsed.m)
+            is Parsed.Typed -> if (chain != null) TypedBody(vm, chain, parsed.t, tokens)
+            is Parsed.Tx -> if (chain != null && summary != null && signerNow != null) {
+                val raw = summary.fiatRaw
+                val fiat = when {
+                    raw == null || chain.chainId != vm.selected?.chainId -> null
+                    summary.fiatNative -> vm.fiat(null, raw)
+                    summary.fiatToken != null -> vm.fiat(summary.fiatToken, raw)
+                    else -> null
                 }
-
-                // buttons
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    if (parsed is Parsed.Bad) {
-                        OutlineButton("Close", { reject() }, Modifier.weight(1f))
-                    } else {
-                        OutlineButton("Reject", { reject() }, Modifier.weight(1f))
-                        PrimaryButton(
-                            if (busy) "Working…" else if (parsed is Parsed.Tx) "Send" else "Sign",
-                            { approve() },
-                            Modifier
-                                .weight(1f)
-                                .alpha(if (canApprove || busy) 1f else 0.4f)
+                Ticket(
+                    top = {
+                        Hero(
+                            if (summary.amount == null) "Request" else summary.verb,
+                            summary.amount ?: summary.verb, fiat, summary.danger
                         )
+                        if (summary.party != null) Parties(
+                            rememberParty(vm, signerNow), rememberParty(vm, summary.party), summary.partyLabel
+                        )
+                        // value sent along with a contract call
+                        if (!summary.plain && parsed.t.value.signum() > 0 && !(summary.fiatNative && summary.amount != null))
+                            Kv("Also sends", shortAmount(parsed.t.value, chain.decimals) + " " + chain.symbol, 0.dp)
+                        if (!summary.plain && !summary.isTransfer) {
+                            val (desc, danger) = WcSigner.describe(parsed.t, tokens)
+                            if ("Not decoded" !in desc) Notice(desc, if (danger) Tint.Red else Tint.Blue)
+                        }
+                        guess?.let { GuessBox(it) }
+                    }
+                ) {
+                    NetworkRow(chain)
+                    FeeRow(vm, chain, editor, busy, waiting = if (error == null) "Preparing…" else "Unavailable")
+                    editor.plan?.let { SimulationRow(vm, chain, it) }
+                    TxAdvanced {
+                        if (editor.plan != null) {
+                            TxPlanRows(editor, busy)
+                            summary.exact?.let { Exact("Exact amount", it) }
+                        }
+                        Exact("To", parsed.t.to)
+                        if (parsed.t.data.isEmpty()) Exact("Data", "No data", mono = false)
+                        else Exact("Data", parsed.t.data)
                     }
                 }
             }
         }
+        error?.let { WarnCard(it) }
     }
 
     PlanEditorDialogs(editor)
 }
+
+@Composable
+private fun MessageBody(m: PersonalMsg) {
+    if (!m.isText) WarnCard("Binary data, not readable text.")
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(26.dp))
+            .background(Dim.Card)
+            .padding(16.dp)
+    ) {
+        Text("Message", fontSize = 15.sp, color = Dim.Label)
+        Box(
+            Modifier
+                .padding(vertical = 10.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(Dim.Nav)
+                .padding(14.dp)
+        ) { Text(m.text, fontSize = 13.sp, lineHeight = 20.sp, fontFamily = FontFamily.Monospace) }
+        Text("Proves you own this address. It does not move funds.", fontSize = 13.sp, color = Dim.Mid)
+    }
+    TxAdvanced("Raw message (hex)") { Exact("Hex", Numeric.toHexString(m.bytes)) }
+}
+
+@Composable
+private fun TypedBody(vm: WalletViewModel, chain: Chain, t: TypedReq, tokens: List<Token>) {
+    val permit = remember(t) { WcSigner.permitOf(t) }
+    if (permit != null) {
+        val token = tokens.firstOrNull { it.address.equals(permit.token, true) }
+        val spender = rememberParty(vm, permit.spender)
+        WarnCard(
+            "This signature can let ${spender.main} spend your ${token?.symbol ?: "tokens"} without a transaction. " +
+                    "Only sign it on a site you trust."
+        )
+        Ticket(top = { Hero("Permit", WcSigner.amountLabel(permit.amount, token), "for ${spender.main}", danger = true) }) {
+            Kv("Token", token?.name ?: "Not in your list")
+            Exact("Token contract", permit.token)
+            Exact("Spender", permit.spender)
+            Kv("Expires", expiryText(permit.expires))
+            NetworkRow(chain, label = "Signed for")
+        }
+    } else {
+        if (t.looksLikePermit) WarnCard(
+            "This signature can let someone spend your tokens without a transaction. Only sign it on a site you trust."
+        )
+        Ticket(top = { Hero("Type", t.primaryType, t.domainName) }) {
+            NetworkRow(chain, label = "Signed for")
+            t.verifyingContract?.let { Exact("Verifying contract", it) }
+            Exact("Message", t.pretty)
+        }
+    }
+    TxAdvanced("Raw typed data") { Exact("JSON", t.json.stripFormat()) }
+}
+
+private fun expiryText(seconds: BigInteger): String =
+    // past year 9999 is how sites write "never"
+    if (seconds > BigInteger.valueOf(253_402_300_799L)) "Never"
+    else java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+        .format(java.util.Date(seconds.toLong() * 1000))

@@ -13,12 +13,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.key
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
-import com.nzm.wallet.ui.theme.Tint
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,16 +22,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
@@ -47,6 +46,7 @@ import androidx.fragment.app.FragmentActivity
 import com.nzm.wallet.dbs.Token
 import com.nzm.wallet.storage.AssetIcon
 import com.nzm.wallet.ui.theme.Dim
+import com.nzm.wallet.ui.theme.Tint
 
 @Composable
 fun AssetsScreen(
@@ -66,7 +66,7 @@ fun AssetsScreen(
     LaunchedEffect(address, vm.ensRpc) { vm.refreshEns() }
 
     var addToken by remember { mutableStateOf(false) }
-    var info by remember { mutableStateOf<Token?>(null) }
+    var info by remember { mutableStateOf<AssetLine?>(null) }
 
     // hidden only when the balance is known to be exactly 0; unknown or failed stays visible
     val shownTokens = vm.tokens.filter { vm.tokenBalances[it.address]?.signum() != 0 }
@@ -104,7 +104,7 @@ fun AssetsScreen(
                     .padding(top = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                WalletChip(vm.walletLabel(address), Modifier.widthIn(max = maxName), onWalletMenu)
+                WalletChip(vm.walletLabel(address), address, Modifier.widthIn(max = maxName), onWalletMenu)
                 Spacer(Modifier.weight(1f).widthIn(min = 12.dp))
                 ChainChip(chain, onChainMenu)
             }
@@ -189,7 +189,7 @@ fun AssetsScreen(
                             native = r.token == null,
                             valueModifier = Modifier.graphicsLayer { alpha = dim }.blur(blur),
                             modifier = Modifier.riseIn(i),
-                            onClick = r.token?.let { t -> { info = t } }
+                            onClick = { info = r }
                         )
                     }
                 }
@@ -205,10 +205,10 @@ fun AssetsScreen(
     }
 
     if (addToken) TokenDialog(chain, vm.tokenRepo) { addToken = false }
-    info?.let { t ->
+    info?.let { r ->
         TokenInfoDialog(
-            activity, chain, t, address,
-            onSend = { info = null; onSend(t) }
+            activity, vm, chain, r.token, address,
+            onSend = { info = null; onSend(r.token) }
         ) { info = null }
     }
     if (qrOpen) QrDialog(vm.walletLabel(address), address) { qrOpen = false }

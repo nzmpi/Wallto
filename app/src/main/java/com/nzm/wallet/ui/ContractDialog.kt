@@ -1,26 +1,18 @@
 package com.nzm.wallet.ui
 
-import androidx.compose.runtime.produceState
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
-import com.nzm.wallet.abi.SelectorLookup
-import com.nzm.wallet.ui.theme.Tint
-import kotlinx.coroutines.delay
-import kotlin.coroutines.cancellation.CancellationException
-import kotlin.time.Duration.Companion.milliseconds
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,12 +20,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -43,6 +37,7 @@ import androidx.fragment.app.FragmentActivity
 import com.nzm.wallet.abi.AbiCodec
 import com.nzm.wallet.abi.AbiFn
 import com.nzm.wallet.abi.FunctionSig
+import com.nzm.wallet.abi.SelectorLookup
 import com.nzm.wallet.abi.Sourcify
 import com.nzm.wallet.abi.abiFunctions
 import com.nzm.wallet.chain.Rpc.ethCall
@@ -53,14 +48,18 @@ import com.nzm.wallet.storage.SavedContract
 import com.nzm.wallet.storage.SavedContracts
 import com.nzm.wallet.storage.Vault
 import com.nzm.wallet.ui.theme.Dim
+import com.nzm.wallet.ui.theme.Tint
 import com.nzm.wallet.utils.Constants.SHAPE
 import com.nzm.wallet.utils.Helpers.fmt
 import com.nzm.wallet.utils.Helpers.isValidAddress
 import com.nzm.wallet.utils.Helpers.parseAmount
 import com.nzm.wallet.utils.Helpers.shortAddress
+import java.math.BigInteger
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.delay
 import org.web3j.crypto.Keys
 import org.web3j.utils.Numeric
-import java.math.BigInteger
 
 private class Prepared(
     val to: String,
@@ -96,6 +95,49 @@ private suspend fun prepare(
 
 private val SELECTOR = Regex("^0x[0-9a-fA-F]{8}$")
 
+/** Result of looking up a bare selector; null while it loads or when the text is not a selector. */
+internal class PickedSelector(val typed: Boolean, val found: Result<String?>?) {
+    /** The function signature to use for [text]: the one found for a selector, else the text itself. */
+    fun signature(text: String) = if (typed) found?.getOrNull() ?: "" else text
+}
+
+/** Looks up a selector like 0xa9059cbb; anything else is taken as a signature. */
+@Composable
+internal fun rememberSelector(text: String): PickedSelector {
+    val typed = SELECTOR.matches(text.trim())
+    val found by produceState<Result<String?>?>(null, text) {
+        value = null
+        if (!typed) return@produceState
+        delay(400.milliseconds)
+        value = try {
+            Result.success(SelectorLookup.guess(text.trim())?.signature)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+    return PickedSelector(typed, found)
+}
+
+@Composable
+internal fun SelectorNote(text: String, p: PickedSelector) {
+    if (!p.typed) return
+    val f = p.found
+    val sig = f?.getOrNull()
+    Text(
+        when {
+            f == null -> "Looking up ${text.trim()}…"
+            f.isFailure -> "Lookup failed: ${f.exceptionOrNull()?.message}"
+            sig == null -> "Unknown selector. Type the full signature."
+            else -> "Found $sig"
+        },
+        fontSize = 13.sp,
+        color = if (sig != null) Tint.Green.fg else if (f == null) Dim.Mid else Dim.Danger,
+        modifier = Modifier.padding(top = 8.dp)
+    )
+}
+
 @Composable
 fun ContractDialog(
     activity: FragmentActivity,
@@ -126,26 +168,14 @@ fun ContractDialog(
     val busy = runner.busy
     val error = runner.error
     var saveDialog by remember { mutableStateOf(false) }
+    var askClose by remember { mutableStateOf(false) }
     var listOpen by remember { mutableStateOf(true) }
     val focus = LocalFocusManager.current
 
     val fns = remember(abi) { abi?.let { abiFunctions(it) } }
     val useAbi = !manual && fns != null
-    // a bare selector like 0xa9059cbb is looked up to its function signature
-    val selectorTyped = SELECTOR.matches(sigText.trim())
-    val looked by produceState<Result<String?>?>(null, sigText) {
-        value = null
-        if (!selectorTyped) return@produceState
-        delay(400.milliseconds)
-        value = try {
-            Result.success(SelectorLookup.guess(sigText.trim())?.signature)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-    val effSig = if (useAbi) fn?.sigText ?: "" else if (selectorTyped) looked?.getOrNull() ?: "" else sigText
+    val picked = rememberSelector(sigText)
+    val effSig = if (useAbi) fn?.sigText ?: "" else picked.signature(sigText)
     val effArgs = if (useAbi) argVals.joinToString("\n") else argsText
     val parsed = remember(effSig) {
         if (effSig.isBlank()) null else runCatching {
@@ -201,6 +231,7 @@ fun ContractDialog(
                     OutlineButton("Back", { goBack() }, Modifier.weight(1f))
                     PrimaryButton(
                         if (busy) "Working…" else "Sign & send",
+                        icon = Ic.Send,
                         onClick = {
                             runner.launch {
                                 hash = vault.withCredentials(activity) { creds ->
@@ -211,114 +242,79 @@ fun ContractDialog(
                                 }
                             }
                         },
-                        enabled = !busy, modifier = Modifier.weight(1f)
+                        enabled = !busy, modifier = Modifier.weight(2f)
                     )
                 }
 
-                else -> {
-                    OutlineButton("Close", { goBack() }, Modifier.weight(1f))
-                    PrimaryButton(
-                        if (busy) "Working…" else if (write) "Review" else "Call",
-                        onClick = { act() }, enabled = canGo, modifier = Modifier.weight(1f)
-                    )
-                }
+                else -> PrimaryButton(
+                    if (busy) "Working…" else if (write) "Review" else "Call",
+                    icon = if (write) Ic.Send else Ic.Play,
+                    onClick = { act() }, enabled = canGo
+                )
             }
         }
     ) {
         when {
             // ---------- status ----------
             h != null -> {
-                PageHeader("Sent") { onClose(true) }
-                TxAmount("Called", prep?.sig?.signature?.substringBefore('(') ?: "Contract")
-                TxCard {
-                    TxPartyRow("From", rememberParty(vm, from))
-                    TxLine()
-                    TxPartyRow("Contract", contractParty(vm, p?.to ?: contract, savedNow))
-                }
-                TxStatusCard(status, h)
+                SentTicket(
+                    chain, status, h, prep?.sig?.signature?.substringBefore('(') ?: "Contract call",
+                    p?.value?.takeIf { it.signum() > 0 }?.let { "with ${fmt(it, chain)}" },
+                    rememberParty(vm, from), contractParty(vm, p?.to ?: contract, savedNow), "Contract"
+                )
             }
 
             // ---------- review ----------
             p != null && prep != null -> {
-                PageHeader("Review") { goBack() }
-                val name = prep.sig.signature.substringBefore('(')
-                TxAmount(
-                    "Calling",
-                    name,
-                    if (p.value.signum() > 0) "with ${
-                        fmt(
-                            p.value,
-                            chain,
-                            chain.decimals
+                ReviewHeader("Review") { if (!busy) askClose = true }
+                Ticket(
+                    top = {
+                        Hero(
+                            "Calling", prep.sig.signature.substringBefore('('),
+                            if (p.value.signum() > 0) "with ${fmt(p.value, chain, chain.decimals)}" else null
                         )
-                    }" else null
-                )
-                TxCard {
-                    TxPartyRow("From", rememberParty(vm, p.from))
-                    TxLine()
-                    TxPartyRow("Contract", contractParty(vm, p.to, savedNow))
-                }
-                TxCard {
-                    TxLabel("Function", top = 4)
-                    Text(prep.sig.signature, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Selector 0x${Numeric.toHexStringNoPrefix(prep.sig.selector)}",
-                        fontSize = 12.sp,
-                        color = Dim.Mid
-                    )
-                    prep.values.forEachIndexed { i, v ->
-                        val t = prep.sig.inputs[i]
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            "Argument ${i + 1} (${t.canonical})",
-                            fontSize = 13.sp,
-                            color = Dim.Mid
-                        )
-                        TxMono(AbiCodec.display(t, v))
+                        Parties(rememberParty(vm, p.from), contractParty(vm, p.to, savedNow), "Contract")
+                        if (prep.values.isNotEmpty()) Column(
+                            Modifier
+                                .padding(top = 14.dp)
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Dim.Card)
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            prep.values.forEachIndexed { i, v ->
+                                val t = prep.sig.inputs[i]
+                                val name = fn?.inputNames?.getOrNull(i)?.ifBlank { null } ?: "Argument ${i + 1}"
+                                Column {
+                                    Text("$name (${t.canonical})", fontSize = 13.sp, color = Dim.Mid)
+                                    TxMono(AbiCodec.display(t, v))
+                                }
+                            }
+                        }
+                        AbiCodec.riskNotes(prep.sig, prep.values).forEach { Notice(it, Tint.Red) }
+                        Notice("Only sign calls you understand.")
                     }
-                    Spacer(Modifier.height(4.dp))
+                ) {
+                    NetworkRow(chain)
+                    FeeRow(vm, chain, editor, busy)
+                    Kv("Max total", fmt(p.maxTotalWei, chain))
+                    SimulationRow(vm, chain, p)
+                    TxAdvanced {
+                        TxPlanRows(editor, busy)
+                        Exact("Function", prep.sig.signature)
+                        Exact("Selector", "0x${Numeric.toHexStringNoPrefix(prep.sig.selector)}")
+                        Exact("Exact max total", fmt(p.maxTotalWei, chain, chain.decimals))
+                        Exact("Contract", p.to)
+                        Exact("Calldata", p.data)
+                    }
                 }
-                AbiCodec.riskNotes(prep.sig, prep.values).forEach {
-                    Text("WARNING: $it", fontSize = 14.sp, color = Dim.Danger)
-                }
-                TxNetworkCard(chain)
-                TxFeeCard(vm, chain, editor, busy)
-                TxCard {
-                    TxRow(
-                        "Max total",
-                        fmt(p.maxTotalWei, chain, chain.decimals)
-                    )
-                }
-                SimulationCard(vm, chain, p)
-                TxAdvanced {
-                    TxPlanRows(editor, busy)
-                    TxLabel("Calldata", top = 12)
-                    TxMono(p.data)
-                }
-                Text(
-                    "Only sign calls you understand. A site or chat telling you to call a contract is a common scam.",
-                    fontSize = 13.sp, color = Dim.Mid
-                )
             }
 
             // ---------- input ----------
             else -> {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { PageHeader("Contract call") { goBack() } }
-                    Row(
-                        Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Dim.Chip)
-                            .padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        com.nzm.wallet.storage.ChainIcon(chain, 22.dp)
-                        Text(chain.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    }
-                }
-
-                Segmented(listOf("Read", "Write"), if (write) 1 else 0) {
+                FlowHeader("Contract call", chain) { goBack() }
+                Segmented(listOf("Read", "Write"), if (write) 1 else 0, if (write) Tint.Amber.fg else Dim.Accent) {
                     write = it == 1; fn = null; listOpen = true; readResult = null
                 }
 
@@ -340,7 +336,7 @@ fun ContractDialog(
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlineButton("Load ABI", icon = Ic.Code, iconTint = Tint.Violet.fg, onClick = {
+                        OutlineButton("Load ABI", icon = Ic.Download, iconTint = Tint.Violet.fg, onClick = {
                             runner.launch {
                                 val addr = Keys.toChecksumAddress(contract.trim())
                                 val r = Sourcify.fetch(chain.chainId, addr)
@@ -354,7 +350,7 @@ fun ContractDialog(
                             }
                         }, modifier = Modifier.weight(1f))
                         if (savedNow == null) {
-                            OutlineButton("Save", { saveDialog = true }, Modifier.weight(1f), icon = Ic.Plus)
+                            OutlineButton("Save", { saveDialog = true }, Modifier.weight(1f), icon = Ic.Plus, iconTint = Dim.Accent)
                         }
                     }
                     if (!validAddr && contract.isNotBlank()) {
@@ -502,17 +498,7 @@ fun ContractDialog(
                             placeholder = { Text("balanceOf(address) or 0x70a08231") },
                             modifier = Modifier.fillMaxWidth(), shape = SHAPE
                         )
-                        if (selectorTyped) Text(
-                            when {
-                                looked == null -> "Looking up selector…"
-                                looked?.isFailure == true -> "Lookup failed: ${looked?.exceptionOrNull()?.message}"
-                                looked?.getOrNull() == null -> "Unknown selector. Type the full signature."
-                                else -> "Found ${looked?.getOrNull()}"
-                            },
-                            fontSize = 13.sp,
-                            color = if (looked?.getOrNull() != null) Tint.Green.fg else if (looked == null) Dim.Mid else Dim.Danger,
-                            modifier = Modifier.padding(top = 8.dp)
-                        )
+                        SelectorNote(sigText, picked)
                         parsed?.let { r ->
                             val s = r.getOrNull()
                             if (s != null) {
@@ -520,7 +506,9 @@ fun ContractDialog(
                                 else s.inputs.mapIndexed { i, t -> "${i + 1}=${t.canonical}" }
                                     .joinToString("  ")
                                 Text(
-                                    "0x${Numeric.toHexStringNoPrefix(s.selector)}  ${s.signature}\nArgs: $args",
+                                    // a typed selector already shows its signature above
+                                    (if (picked.typed) "" else "0x${Numeric.toHexStringNoPrefix(s.selector)}  ${s.signature}\n") +
+                                            "Args: $args",
                                     fontSize = 12.sp,
                                     color = Dim.Mid,
                                     modifier = Modifier.padding(top = 8.dp)
@@ -586,37 +574,24 @@ fun ContractDialog(
 
     if (saveDialog && validAddr) {
         var name by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { saveDialog = false },
-            title = { Text("Save contract") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TxMono(contract)
-                    Text(
-                        "Saved on ${chain.name}, with its ABI if you loaded one.",
-                        fontSize = 13.sp,
-                        color = Dim.Mid
-                    )
-                    OutlinedTextField(
-                        name, { name = it.take(32) }, label = { Text("Name") }, singleLine = true,
-                        modifier = Modifier.fillMaxWidth(), shape = SHAPE
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(enabled = name.isNotBlank(), onClick = {
-                    SavedContracts.add(
-                        chain.chainId,
-                        Keys.toChecksumAddress(contract.trim()),
-                        name,
-                        abi
-                    )
+        SheetDialog(
+            "Save contract", { saveDialog = false }, "Saved on ${chain.name}, with its ABI if you loaded one.",
+            buttons = {
+                SheetButtons({ saveDialog = false }, {
+                    SavedContracts.add(chain.chainId, Keys.toChecksumAddress(contract.trim()), name, abi)
                     saveDialog = false
-                }) { Text("Save") }
-            },
-            dismissButton = { TextButton(onClick = { saveDialog = false }) { Text("Cancel") } }
-        )
+                }, enabled = name.isNotBlank())
+            }
+        ) {
+            TxMono(contract)
+            OutlinedTextField(
+                name, { name = it.take(32) }, label = { Text("Name") }, singleLine = true,
+                modifier = Modifier.fillMaxWidth(), shape = SHAPE
+            )
+        }
     }
+
+    if (askClose) DiscardDialog({ askClose = false }) { onClose(false) }
 }
 
 @Composable
@@ -624,6 +599,7 @@ private fun contractParty(vm: WalletViewModel, address: String, saved: SavedCont
     val party = rememberParty(vm, address)
     return if (party.sub == null && saved != null) Party(
         saved.name,
-        shortAddress(address)
+        shortAddress(address),
+        address
     ) else party
 }

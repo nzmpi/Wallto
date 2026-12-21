@@ -36,6 +36,9 @@ class TypedReq(
                 primaryType.contains("Approval", true)
 }
 
+/** What a signed permit allows. [expires] is in unix seconds. */
+class PermitInfo(val token: String, val spender: String, val amount: BigInteger, val expires: BigInteger)
+
 class WcTx(val to: String, val value: BigInteger, val data: String)
 
 enum class CallKind { TRANSFER, APPROVE, APPROVE_ALL, REVOKE_ALL, TRANSFER_FROM }
@@ -114,6 +117,50 @@ object WcSigner {
                 .takeIf { it.isNotEmpty() },
             pretty = o.getJSONObject("message").toString(2).stripFormat()
         )
+    }
+
+    /**
+     * Reads an ERC-2612 Permit or a Permit2 PermitSingle, else null. Only fields the signed type declares
+     * count: a site can put extra, unsigned fields in the message to make it look harmless.
+     */
+    fun permitOf(t: TypedReq): PermitInfo? = try {
+        val o = JSONObject(t.json)
+        val types = o.getJSONObject("types")
+        fun declares(type: String, vararg fields: Pair<String, String>): Boolean {
+            val a = types.optJSONArray(type) ?: return false
+            val have = (0 until a.length()).map { a.getJSONObject(it).let { f -> f.getString("name") to f.getString("type") } }
+            return fields.all { it in have }
+        }
+        // a number too big for the JSON parser comes back rounded: refuse it rather than show a wrong amount
+        fun num(j: JSONObject, k: String): BigInteger = when (val v = j.get(k)) {
+            is String -> if (v.startsWith("0x")) BigInteger(v.drop(2), 16) else BigInteger(v)
+            is Double, is Float -> throw IllegalArgumentException("inexact number")
+            else -> BigInteger(v.toString())
+        }
+
+        val m = o.getJSONObject("message")
+        val info = when (o.getString("primaryType")) {
+            "Permit" -> if (!declares(
+                    "Permit", "spender" to "address", "value" to "uint256", "deadline" to "uint256"
+                )
+            ) null
+            else PermitInfo(
+                o.getJSONObject("domain").getString("verifyingContract"),
+                m.getString("spender"), num(m, "value"), num(m, "deadline")
+            )
+
+            "PermitSingle" -> if (!declares("PermitSingle", "details" to "PermitDetails", "spender" to "address") ||
+                !declares("PermitDetails", "token" to "address", "amount" to "uint160", "expiration" to "uint48")
+            ) null
+            else m.getJSONObject("details").let { d ->
+                PermitInfo(d.getString("token"), m.getString("spender"), num(d, "amount"), num(d, "expiration"))
+            }
+
+            else -> null
+        }
+        info?.takeIf { isValidAddress(it.token) && isValidAddress(it.spender) && it.amount.signum() >= 0 }
+    } catch (_: Exception) {
+        null
     }
 
     fun signTyped(c: Credentials, t: TypedReq): String {
@@ -348,7 +395,7 @@ object WcSigner {
         val sel = tx.data.drop(2).take(8).lowercase()
         return if (guess != null) {
             buildString {
-                append("Call ${guess.signature.substringBefore('(')}()")
+                append("Call ${guess.signature.substringBefore('(')}")
                 append("\nName from a public database, unverified")
                 guess.args?.take(8)?.forEach { (t, v) -> append("\n$t: $v") }
                 guess.risks.forEach { append("\nWARNING: $it") }

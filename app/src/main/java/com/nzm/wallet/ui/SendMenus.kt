@@ -3,26 +3,6 @@ package com.nzm.wallet.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.util.lerp
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -31,23 +11,46 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import com.nzm.wallet.dbs.Chain
 import com.nzm.wallet.storage.AssetIcon
 import com.nzm.wallet.storage.ChainIcon
 import com.nzm.wallet.ui.theme.Dim
+import com.nzm.wallet.ui.theme.Tint
+import com.nzm.wallet.utils.Helpers.shortAddress
 
 
 /** Where the chip that opened a menu sits, so the menu can grow out of it and fold back in. */
@@ -179,6 +182,10 @@ private fun MenuItem(
             color = Dim.Mid,
             maxLines = 1
         )
+        if (selected) {
+            Spacer(Modifier.width(8.dp))
+            Icon(Ic.Check, "Selected", Modifier.size(18.dp), tint = Dim.Accent)
+        }
     }
 }
 
@@ -264,14 +271,14 @@ fun BoxScope.SendTokenMenu(
 /** The wallet switcher at the top of Assets. */
 @Composable
 fun BoxScope.WalletMenu(
-    rows: List<Triple<String, String, Boolean>>,
+    rows: List<Triple<String, String, Boolean>>, // name, address, active
     open: Boolean,
     onDismiss: () -> Unit,
     onSelect: (Int) -> Unit,
     onAdd: () -> Unit
 ) {
     MorphMenu(open, MenuAnchor.wallet, alignEnd = false, fallbackTop = 40.dp, onDismiss = onDismiss) {
-        rows.forEachIndexed { i, (name, sub, on) ->
+        rows.forEachIndexed { i, (name, address, on) ->
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -282,11 +289,11 @@ fun BoxScope.WalletMenu(
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Letter(name, 34.dp)
+                Letter(name, 34.dp, address)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    Text(sub, fontSize = 13.sp, color = Dim.Mid, maxLines = 1)
+                    Text(shortAddress(address), fontSize = 13.sp, color = Dim.Mid, maxLines = 1)
                 }
                 if (on) Icon(Ic.Check, "Selected", Modifier.size(18.dp), tint = Dim.Accent)
             }
@@ -296,20 +303,24 @@ fun BoxScope.WalletMenu(
     }
 }
 
-/** Round avatar with the first letter, tinted by the text so each wallet keeps its colour. */
+private val AvatarTints = Tint.entries - Tint.Red
+
+/** Round avatar. The colour comes from [seed] (an address when there is one), so it is the same on every screen. */
 @Composable
-fun Letter(text: String, size: Dp) {
-    val t = com.nzm.wallet.ui.theme.Tint.entries[(text.hashCode() and 0x7fffffff) % com.nzm.wallet.ui.theme.Tint.entries.size]
+fun Letter(text: String, size: Dp, seed: String = text) {
+    val t = AvatarTints[(seed.lowercase().hashCode() and 0x7fffffff) % AvatarTints.size]
     Box(
         Modifier
             .size(size)
-            .clip(androidx.compose.foundation.shape.CircleShape)
-            .background(t.bg),
+            .clip(CircleShape)
+            .background(t.fg),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text.removePrefix("0x").take(1).uppercase(),
-            fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.Bold, color = t.fg
+        // a bare address has no meaningful first letter
+        if (text.startsWith("0x")) Icon(Ic.User, null, Modifier.size(size * 0.55f), tint = Dim.OnAccent)
+        else Text(
+            text.take(1).uppercase(),
+            fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.Bold, color = Dim.OnAccent
         )
     }
 }

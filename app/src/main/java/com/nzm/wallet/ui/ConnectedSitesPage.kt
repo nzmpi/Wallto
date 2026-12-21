@@ -4,17 +4,18 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -22,13 +23,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import com.nzm.wallet.ui.theme.Dim
-import com.nzm.wallet.utils.Constants.SHAPE
+import com.nzm.wallet.utils.Helpers.sanitize
 import com.nzm.wallet.wc.WcService
 
 @Composable
@@ -46,28 +49,56 @@ fun ConnectedSitesPage(activity: FragmentActivity, vm: WalletViewModel, onBack: 
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 16.dp)
             .padding(top = 12.dp, bottom = 24.dp + LocalNavPad.current)
     ) {
         PageHeader("Connected sites", onBack)
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(12.dp))
 
         if (projectId == null) {
             Text(
-                "To connect to sites, add a free Reown project ID (dashboard.reown.com). " +
-                        "It is a public identifier, not a secret. The app must restart once after you add it.",
-                fontSize = 15.sp, color = Dim.Mid
+                "To connect to sites, add a free Reown project ID (dashboard.reown.com), then restart the app once.",
+                fontSize = 15.sp, color = Dim.Mid, modifier = Modifier.padding(horizontal = 6.dp)
             )
             Spacer(Modifier.height(20.dp))
             PrimaryButton("Add project ID", onClick = { idDialog = true })
         } else {
-            Text(
-                "To connect a site, tap Connect in the bottom bar and scan its QR code. " +
-                        "On the same phone, copy the site's link and paste it here.",
-                fontSize = 15.sp, color = Dim.Mid
+            if (sessions.isNotEmpty()) ListCard {
+                sessions.forEach { s ->
+                    val name = s.metaData?.name?.sanitize(80)?.ifBlank { null } ?: "Unknown site"
+                    val url = s.metaData?.url?.sanitize(200).orEmpty()
+                    val wallet = if (vm.wallets.size > 1) " · " + (vm.wallets.firstOrNull {
+                        it.address.equals(WcService.accountOf(s), true)
+                    }?.name ?: "Removed wallet") else ""
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                            .padding(start = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        SiteTile(name, url, 40.dp)
+                        Column(Modifier.weight(1f)) {
+                            Text(name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(
+                                url.removePrefix("https://").trimEnd('/') + wallet, fontSize = 13.sp, color = Dim.Mid,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(onClick = { toDisconnect = s.topic }) {
+                            Icon(Ic.Trash, "Disconnect $name", Modifier.size(22.dp), tint = Dim.Mid)
+                        }
+                    }
+                }
+            } else Text(
+                "No connected sites.", fontSize = 15.sp, color = Dim.Mid, modifier = Modifier.padding(start = 6.dp)
             )
-            Spacer(Modifier.height(16.dp))
-            OutlineButton("Paste link", icon = Ic.Copy, onClick = {
+            Text(
+                "To connect, scan the site's QR code or paste its link.", fontSize = 13.sp, color = Dim.Mid,
+                modifier = Modifier.padding(start = 6.dp, top = 12.dp, bottom = 16.dp)
+            )
+            OutlineButton("Paste link", icon = Ic.Paste, iconTint = Dim.Accent, onClick = {
                 val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 val text =
                     cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
@@ -77,34 +108,12 @@ fun ConnectedSitesPage(activity: FragmentActivity, vm: WalletViewModel, onBack: 
                 }
             })
             pasteError?.let {
-                Spacer(Modifier.height(10.dp))
-                Text(it, fontSize = 14.sp, color = Dim.Danger)
+                Text(it, fontSize = 14.sp, color = Dim.Danger, modifier = Modifier.padding(start = 6.dp, top = 10.dp))
             }
-            if (!ready) {
-                Spacer(Modifier.height(10.dp))
-                Text("Starting WalletConnect…", fontSize = 14.sp, color = Dim.Mid)
-            }
-
-            Spacer(Modifier.height(28.dp))
-            SectionLabel("Connected sites")
-            Spacer(Modifier.height(6.dp))
-            if (sessions.isEmpty()) {
-                Text("No connected sites.", fontSize = 15.sp, color = Dim.Mid, modifier = Modifier.padding(start = 6.dp))
-            } else ListCard {
-            sessions.forEach { s ->
-                SettingsRow(
-                    label = s.metaData?.name?.ifBlank { null } ?: "Unknown site",
-                    value = if (vm.wallets.size > 1)
-                        vm.wallets.firstOrNull {
-                            it.address.equals(
-                                WcService.accountOf(s),
-                                true
-                            )
-                        }?.name ?: "Removed wallet"
-                    else s.metaData?.url?.removePrefix("https://")?.take(28)
-                ) { toDisconnect = s.topic }
-            }
-            }
+            if (!ready) Text(
+                "Starting WalletConnect…", fontSize = 14.sp, color = Dim.Mid,
+                modifier = Modifier.padding(start = 6.dp, top = 10.dp)
+            )
         }
     }
 
@@ -117,31 +126,5 @@ fun ConnectedSitesPage(activity: FragmentActivity, vm: WalletViewModel, onBack: 
         )
     }
 
-    if (idDialog) {
-        var text by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { idDialog = false },
-            title = { Text("Reown project ID") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Restart the app after saving. Leave empty and save to remove it.")
-                    OutlinedTextField(
-                        value = text, onValueChange = { text = it }, singleLine = true,
-                        label = { Text("Project ID") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = SHAPE
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    WcService.setProjectId(activity, text)
-                    projectId = WcService.projectId(activity)
-                    idDialog = false
-                }) { Text("Save") }
-            },
-            dismissButton = { TextButton(onClick = { idDialog = false }) { Text("Cancel") } }
-        )
-    }
+    if (idDialog) ReownDialog(activity) { idDialog = false; projectId = WcService.projectId(activity) }
 }

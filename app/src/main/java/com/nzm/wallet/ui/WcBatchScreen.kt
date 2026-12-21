@@ -1,7 +1,6 @@
 package com.nzm.wallet.ui
 
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -11,8 +10,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
@@ -24,15 +21,14 @@ import com.nzm.wallet.chain.SendTx
 import com.nzm.wallet.dbs.Chain
 import com.nzm.wallet.storage.Vault
 import com.nzm.wallet.ui.theme.Dim
-import com.nzm.wallet.utils.Helpers.fmt
 import com.nzm.wallet.utils.Helpers.shortAddress
 import com.nzm.wallet.wc.WcService
 import com.nzm.wallet.wc.WcSigner
+import java.math.BigInteger
+import java.security.SecureRandom
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 import org.web3j.utils.Numeric
-import java.math.BigInteger
-import java.security.SecureRandom
 
 private sealed interface Req {
     class Ok(val version: String, val id: String, val chain: Chain, val items: List<BatchItem>) :
@@ -188,18 +184,13 @@ fun WcBatchScreen(
                 { reject() },
                 Modifier.weight(1f)
             )
-            if (parsed is Req.Ok) {
-                PrimaryButton(
-                    if (busy) "Working…" else "Send",
-                    { approve() },
-                    Modifier
-                        .weight(1f)
-                        .alpha(if (canSend || busy) 1f else 0.4f)
-                )
-            }
+            if (parsed is Req.Ok) PrimaryButton(
+                if (busy) "Working…" else "Sign & send", { approve() }, Modifier.weight(1.6f),
+                icon = Ic.Send, enabled = canSend, color = if (verified) Dim.Accent else Dim.Danger
+            )
         }
     ) {
-        PageHeader("Send batch") { reject() }
+        ReviewHeader("Send batch") { reject() }
         WcSiteHeader(
             name = site?.name,
             url = site?.url,
@@ -214,96 +205,56 @@ fun WcBatchScreen(
             is Req.Bad -> WarnCard(parsed.why)
             is Req.Ok -> {
                 val c = parsed.chain
-                TxAmount(
-                    "Sending",
-                    "${parsed.items.size} call${if (parsed.items.size == 1) "" else "s"} in one transaction"
-                )
-                if (signerNow != null) TxCard {
-                    TxPartyRow(
-                        "Account",
-                        rememberParty(vm, signerNow)
-                    )
-                }
-
+                statusError?.let { WarnCard(it) }
                 val s = status
-                when {
-                    statusError != null -> Text(
-                        statusError ?: "",
-                        fontSize = 14.sp,
-                        color = Dim.Danger
-                    )
-
-                    s == null -> Text("Checking account…", fontSize = 14.sp, color = Dim.Mid)
-                    !s.supportsBatch -> Text(
-                        "This account cannot run batches on ${c.name}. Delegate it to a batch contract first (Settings → Smart account).",
-                        fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Dim.Danger
-                    )
-
-                    else -> {}
-                }
-
-                parsed.items.forEachIndexed { i, b ->
-                    TxCard {
-                        val g = guesses[i]
-                        Text("Call ${i + 1}", fontSize = 13.sp, color = Dim.Mid)
-                        Text(
-                            g?.let { "Call " + it.signature.substringBefore('(') } ?: b.line,
-                            fontSize = 16.sp, fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        val target = b.recipient ?: b.to
-                        TxPartyRow(
-                            b.link.replaceFirstChar { ch -> ch.uppercase() },
-                            rememberParty(vm, target)
-                        )
-                        if (b.recipient != null) TxRow("Token contract", shortAddress(b.to))
-                        if (b.value.signum() > 0 && b.data.isNotEmpty()) TxRow(
-                            "Value",
-                            fmt(b.value, c)
-                        )
-                        b.warnings.filter { !(g != null && it.startsWith("Unknown call")) }
-                            .forEach { w ->
-                                Text(
-                                    "WARNING: $w",
-                                    fontSize = 13.sp,
-                                    color = Dim.Danger,
-                                    modifier = Modifier.padding(top = 4.dp)
+                if (s != null && !s.supportsBatch) WarnCard(
+                    "This account cannot run batches on ${c.name}. Delegate it to a batch contract first (Settings → Smart account)."
+                )
+                Ticket(
+                    top = {
+                        Hero("Send batch", "${parsed.items.size} call${if (parsed.items.size == 1) "" else "s"}", "in one transaction")
+                        // a decoded name replaces the "unknown call" text and its warning
+                        CallList(
+                            parsed.items.mapIndexed { i, b ->
+                                if (guesses[i] == null) b else BatchItem(
+                                    b.line, b.to, b.value, b.data, b.warnings.filter { !it.startsWith("Unknown call") },
+                                    b.recipient, b.name, b.token, b.spend, b.link
                                 )
-                            }
-                        if (g != null) {
-                            Spacer(Modifier.height(10.dp))
-                            GuessInfo(g)
+                            },
+                            lines.mapIndexed { i, l ->
+                                guesses[i]?.let { g ->
+                                    "Call ${g.signature.substringBefore('(')} on ${rememberParty(vm, parsed.items[i].to).main}"
+                                } ?: l
+                            }, c
+                        )
+                        parsed.items.indices.forEach { i -> guesses[i]?.let { GuessBox(it) } }
+                        Text(
+                            "If one call fails, none are applied.", fontSize = 13.sp, color = Dim.Mid,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp)
+                        )
+                    }
+                ) {
+                    if (signerNow != null) rememberParty(vm, signerNow).let { Kv("Account", it.main) }
+                    NetworkRow(c)
+                    FeeRow(
+                        vm, c, editor, busy,
+                        waiting = if (statusError == null && status?.supportsBatch != false) "Preparing…" else "Unavailable"
+                    )
+                    val p = editor.plan
+                    if (p != null) {
+                        SimulationRow(vm, c, p)
+                        TxAdvanced {
+                            TxPlanRows(editor, busy)
+                            status?.delegate?.let { Exact("Delegated to", it) }
+                            Exact("Calldata", p.data)
                         }
                     }
                 }
-
-                TxNetworkCard(c)
-
-                TxFeeCard(
-                    vm, c, editor, busy,
-                    waiting = if (statusError == null && status?.supportsBatch != false) "Preparing…" else "Unavailable"
-                )
-
-                val p = editor.plan
-                if (p != null) {
-                    SimulationCard(vm, c, p)
-                    TxAdvanced {
-                        TxPlanRows(editor, busy)
-                        status?.delegate?.let {
-                            TxLabel("Delegated to", top = 12)
-                            TxMono(it)
-                        }
-                        TxLabel("Calldata", top = 12)
-                        TxMono(p.data)
-                    }
-                }
-                Text(
-                    "All calls run together: if one fails, none are applied. Each call runs with your account's authority.",
-                    fontSize = 13.sp, color = Dim.Mid
-                )
             }
         }
-        error?.let { Text(it, fontSize = 14.sp, color = Dim.Danger) }
+        error?.let { WarnCard(it) }
     }
 
     PlanEditorDialogs(editor)

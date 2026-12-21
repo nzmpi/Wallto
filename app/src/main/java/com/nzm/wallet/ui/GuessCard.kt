@@ -1,29 +1,35 @@
 package com.nzm.wallet.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nzm.wallet.abi.SelectorLookup
 import com.nzm.wallet.ui.theme.Dim
+import com.nzm.wallet.ui.theme.Tint
 
 @Composable
 fun GuessInfo(g: SelectorLookup.Guess) {
     Column {
-        Text("Looks like", fontSize = 13.sp, color = Dim.Mid)
+        Text("Looks like", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Tint.Violet.fg)
         Text(
-            g.signature.substringBefore('(') + "()",
+            g.signature.substringBefore('('),
             fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold
         )
         g.risks.forEach {
             Text(
-                "WARNING: $it",
+                it,
                 fontSize = 13.sp,
                 color = Dim.Danger,
                 modifier = Modifier.padding(top = 4.dp)
@@ -49,7 +55,7 @@ fun GuessInfo(g: SelectorLookup.Guess) {
         }
         if (g.others > 0) {
             Text(
-                "${g.others} other name${if (g.others == 1) "" else "s"} share this selector.",
+                "${g.others} other ${if (g.others == 1) "name shares" else "names share"} this selector.",
                 fontSize = 12.sp, color = Dim.Mid, modifier = Modifier.padding(top = 8.dp)
             )
         }
@@ -57,4 +63,11 @@ fun GuessInfo(g: SelectorLookup.Guess) {
 }
 
 @Composable
-fun GuessCard(g: SelectorLookup.Guess) = TxCard { GuessInfo(g) }
+fun GuessBox(g: SelectorLookup.Guess) = Box(
+    Modifier
+        .padding(top = 12.dp)
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(16.dp))
+        .background(Dim.Card)
+        .padding(horizontal = 14.dp, vertical = 10.dp)
+) { GuessInfo(g) }

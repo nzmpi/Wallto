@@ -21,8 +21,6 @@ import com.nzm.wallet.dbs.Contact
 import com.nzm.wallet.dbs.Token
 import com.nzm.wallet.dbs.TokenRepository
 import com.nzm.wallet.dbs.TxRecord
-import kotlinx.coroutines.delay
-import kotlin.time.Duration.Companion.milliseconds
 import com.nzm.wallet.dbs.WalletRow
 import com.nzm.wallet.dbs.syncWithVault
 import com.nzm.wallet.dbs.txRecordOf
@@ -33,20 +31,22 @@ import com.nzm.wallet.utils.Helpers.formatUnits
 import com.nzm.wallet.utils.Helpers.getPrefs
 import com.nzm.wallet.utils.Helpers.sanitize
 import com.nzm.wallet.wc.WcService
+import java.math.BigDecimal
+import java.math.BigInteger
+import java.text.NumberFormat
+import java.util.Locale
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
-import java.math.BigDecimal
-import java.math.BigInteger
-import java.text.NumberFormat
-import java.util.Locale
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class WalletViewModel(app: Application) : AndroidViewModel(app) {

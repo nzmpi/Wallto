@@ -1,12 +1,9 @@
 package com.nzm.wallet.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.ui.graphics.Color
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -15,6 +12,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -46,7 +46,6 @@ import com.nzm.wallet.dbs.Token
 import com.nzm.wallet.storage.Vault
 import com.nzm.wallet.ui.theme.Dim
 import com.nzm.wallet.ui.theme.Tint
-import com.nzm.wallet.utils.Helpers.shortAddress
 import com.nzm.wallet.utils.ScanResult
 import com.nzm.wallet.utils.parseScan
 import com.nzm.wallet.utils.scanQr
@@ -169,6 +168,7 @@ fun MainShell(
                 targetState = tab,
                 modifier = Modifier
                     .fillMaxSize()
+                    .blurUnderSheet()
                     .statusBarsPadding()
                     .nestedScroll(hideOnScroll),
                 transitionSpec = {
@@ -221,7 +221,7 @@ fun MainShell(
         )
         val walletRows = vm.wallets.filter { it.address.isNotBlank() }
         WalletMenu(
-            rows = walletRows.map { Triple(it.name, shortAddress(it.address), it.id == vm.activeWalletId) },
+            rows = walletRows.map { Triple(it.name, it.address, it.id == vm.activeWalletId) },
             open = walletMenuOpen,
             onDismiss = { walletMenuOpen = false },
             onSelect = { vm.switchWallet(vault, walletRows[it].id); walletMenuOpen = false },

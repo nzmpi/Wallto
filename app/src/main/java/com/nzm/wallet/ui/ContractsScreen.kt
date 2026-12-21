@@ -1,7 +1,5 @@
 package com.nzm.wallet.ui
 
-import androidx.compose.foundation.shape.RoundedCornerShape
-import com.nzm.wallet.ui.theme.Tint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,9 +36,12 @@ import com.nzm.wallet.storage.SavedContract
 import com.nzm.wallet.storage.SavedContracts
 import com.nzm.wallet.storage.Vault
 import com.nzm.wallet.ui.theme.Dim
+import com.nzm.wallet.ui.theme.Tint
 import com.nzm.wallet.utils.Helpers.shortAddress
 
 private class CallSession(val saved: SavedContract?)
+
+private val TILE_TINTS = listOf(Tint.Sky, Tint.Pink, Tint.Green, Tint.Violet, Tint.Blue)
 
 @Composable
 fun ContractsScreen(
@@ -65,7 +66,7 @@ fun ContractsScreen(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, bottom = LocalNavPad.current)
+            .padding(start = 16.dp, end = 16.dp, bottom = LocalNavPad.current)
             .padding(top = 12.dp, bottom = 24.dp)
     ) {
         TabHeader("Contracts", chain, onChainMenu)
@@ -79,7 +80,7 @@ fun ContractsScreen(
         )
         if (batchOk) {
             Spacer(Modifier.height(10.dp))
-            OutlineButton("Batch transaction", onClick = { batch = true }, icon = Ic.Rows, iconTint = Tint.Violet.fg)
+            OutlineButton("Batch transaction", onClick = { batch = true }, icon = Ic.Rows, iconTint = Tint.Violet.fg, modifier = Modifier.height(60.dp))
         }
         Text(
             "Saved contracts", fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
@@ -113,13 +114,14 @@ fun ContractsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    val tint = TILE_TINTS[(c.address.lowercase().hashCode() and 0x7fffffff) % TILE_TINTS.size]
                     Box(
                         Modifier
                             .size(42.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(Tint.Violet.bg),
+                            .background(tint.bg),
                         contentAlignment = Alignment.Center
-                    ) { Icon(Ic.Code, null, Modifier.size(20.dp), tint = Tint.Violet.fg) }
+                    ) { Icon(Ic.Code, null, Modifier.size(20.dp), tint = tint.fg) }
                     Column(Modifier.weight(1f)) {
                         Text(c.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         Text(
@@ -127,13 +129,7 @@ fun ContractsScreen(
                             fontSize = 13.sp, color = Dim.Mid, maxLines = 1
                         )
                     }
-                    if (c.abi != null) Text(
-                        "ABI", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Tint.Violet.fg,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Tint.Violet.bg)
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
+                    if (c.abi != null) Pill("ABI", Tint.Violet) else Text("No ABI", fontSize = 13.sp, color = Dim.Mid)
                     IconButton(onClick = { toRemove = c }) {
                         Icon(Ic.Trash, "Remove ${c.name}", Modifier.size(20.dp), tint = Dim.Mid)
                     }
