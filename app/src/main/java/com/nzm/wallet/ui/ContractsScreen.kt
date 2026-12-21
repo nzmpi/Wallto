@@ -1,5 +1,7 @@
 package com.nzm.wallet.ui
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.nzm.wallet.ui.theme.Tint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -67,67 +69,76 @@ fun ContractsScreen(
             .padding(top = 12.dp, bottom = 24.dp)
     ) {
         TabHeader("Contracts", chain, onChainMenu)
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(24.dp))
         PrimaryButton(
             "New call",
             onClick = { session = CallSession(null) },
             icon = Ic.Plus,
-            enabled = chain != null
+            enabled = chain != null,
+            modifier = Modifier.height(60.dp)
         )
-        Spacer(Modifier.height(12.dp))
         if (batchOk) {
-            Spacer(Modifier.height(12.dp))
-            OutlineButton("Batch transaction", onClick = { batch = true }, icon = Ic.Rows)
+            Spacer(Modifier.height(10.dp))
+            OutlineButton("Batch transaction", onClick = { batch = true }, icon = Ic.Rows, iconTint = Tint.Violet.fg)
         }
-        Spacer(Modifier.height(36.dp))
-        Text("Saved contracts", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            "Saved contracts", fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 6.dp, top = 28.dp, bottom = 8.dp)
+        )
         if (saved.isEmpty()) {
             Text(
                 "Save a contract from the call screen. It stays here with its ABI.",
-                fontSize = 15.sp, color = Dim.Mid, modifier = Modifier.padding(top = 8.dp)
+                fontSize = 15.sp, color = Dim.Mid, modifier = Modifier.padding(start = 6.dp)
             )
-        } else {
-            Spacer(Modifier.height(8.dp))
-            saved.forEach { c ->
+        } else Column(
+            Modifier
+                .clip(RoundedCornerShape(26.dp))
+                .background(Dim.Card)
+                .padding(6.dp)
+        ) {
+            saved.forEachIndexed { i, c ->
                 val cName =
                     vm.chains.firstOrNull { it.chainId == c.chainId }?.name ?: "Chain ${c.chainId}"
-                Hairline()
                 Row(
                     Modifier
+                        .riseIn(i)
                         .fillMaxWidth()
+                        .height(64.dp)
+                        .clip(RoundedCornerShape(20.dp))
                         .clickable {
                             if (vm.selected?.chainId != c.chainId) vm.selectChain(c.chainId)
                             session = CallSession(c)
                         }
-                        .padding(vertical = 12.dp),
+                        .padding(start = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
                         Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(Dim.Avatar),
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Tint.Violet.bg),
                         contentAlignment = Alignment.Center
-                    ) { Icon(Ic.Code, null, Modifier.size(20.dp), tint = Dim.Mid) }
+                    ) { Icon(Ic.Code, null, Modifier.size(20.dp), tint = Tint.Violet.fg) }
                     Column(Modifier.weight(1f)) {
+                        Text(c.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         Text(
-                            c.name,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-                        Text(
-                            shortAddress(c.address) + " · " + cName + if (c.abi != null) " · ABI" else "",
+                            shortAddress(c.address) + " · " + cName,
                             fontSize = 13.sp, color = Dim.Mid, maxLines = 1
                         )
                     }
+                    if (c.abi != null) Text(
+                        "ABI", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Tint.Violet.fg,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Tint.Violet.bg)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
                     IconButton(onClick = { toRemove = c }) {
-                        Icon(Ic.Trash, "Remove", Modifier.size(20.dp), tint = Dim.Mid)
+                        Icon(Ic.Trash, "Remove ${c.name}", Modifier.size(20.dp), tint = Dim.Mid)
                     }
                 }
             }
-            Hairline()
         }
     }
 

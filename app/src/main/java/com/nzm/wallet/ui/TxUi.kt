@@ -69,13 +69,17 @@ internal fun rememberParty(vm: WalletViewModel, address: String): Party {
 }
 
 @Composable
-internal fun TxCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun TxCard(
+    modifier: Modifier = Modifier,
+    color: androidx.compose.ui.graphics.Color = Dim.Card,
+    content: @Composable ColumnScope.() -> Unit
+) {
     Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(26.dp))
             .then(modifier)
-            .background(Dim.Card)
+            .background(color)
             .padding(horizontal = 18.dp, vertical = 14.dp),
         content = content
     )
