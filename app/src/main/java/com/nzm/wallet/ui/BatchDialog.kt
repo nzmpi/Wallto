@@ -1,5 +1,8 @@
 package com.nzm.wallet.ui
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.IconButton
+import com.nzm.wallet.ui.theme.Tint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -241,75 +244,66 @@ fun BatchDialog(
                             modifier = Modifier.padding(vertical = 8.dp)
                         )
 
-                        s.delegate == null -> Text(
-                            "This account is not delegated on ${chain.name}, so it cannot batch calls here.",
-                            fontSize = 14.sp,
-                            color = Dim.Danger,
-                            modifier = Modifier.padding(vertical = 8.dp)
+                        s.delegate == null -> WarnCard(
+                            "This account is not delegated on ${chain.name}, so it cannot batch calls here."
                         )
 
-                        !s.supportsBatch -> Text(
-                            "Delegated to ${shortAddress(s.delegate)}, which does not support ERC-7821 batches.",
-                            fontSize = 14.sp,
-                            color = Dim.Danger,
-                            modifier = Modifier.padding(vertical = 8.dp)
+                        !s.supportsBatch -> WarnCard(
+                            "Delegated to ${shortAddress(s.delegate)}, which does not support ERC-7821 batches."
                         )
 
                         else -> {
                             TxRow("Delegated to", shortAddress(s.delegate))
-                            Text("Batches supported (ERC-7821).", fontSize = 13.sp, color = TxOk)
-                        }
-                    }
-                }
-
-                items.forEachIndexed { i, it ->
-                    TxCard {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Call ${i + 1}", fontSize = 13.sp, color = Dim.Mid)
-                                Text(
-                                    batchLineText(vm, it),
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                it.warnings.forEach { w ->
-                                    Text(
-                                        "WARNING: $w",
-                                        fontSize = 12.sp,
-                                        color = Dim.Danger
-                                    )
-                                }
-                            }
-                            Icon(
-                                Ic.Trash,
-                                "Remove call",
-                                Modifier
-                                    .size(22.dp)
-                                    .clickable { items.removeAt(i) },
-                                tint = Dim.Mid
+                            Text(
+                                "Batches OK", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Tint.Green.fg,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Tint.Green.bg)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
                     }
                 }
+
                 if (items.isEmpty()) Text(
-                    "No calls yet. Add the calls you want to run together.",
+                    "No calls yet.",
                     fontSize = 14.sp,
                     color = Dim.Mid
-                )
-                OutlineButton("Add call", { adding = true }, icon = Ic.Plus)
-
-                TxCard(Modifier.clickable { allOrNothing = !allOrNothing }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("If a call fails", fontSize = 15.sp, color = Dim.Mid)
-                            Text(
-                                if (allOrNothing) "Cancel the whole batch" else "Keep going with the others",
-                                fontSize = 15.sp, fontWeight = FontWeight.SemiBold
-                            )
+                ) else ListCard("Calls") {
+                    items.forEachIndexed { i, it ->
+                        Row(
+                            Modifier
+                                .riseIn(i)
+                                .padding(start = 10.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(Tint.Violet.bg),
+                                contentAlignment = Alignment.Center
+                            ) { Text("${i + 1}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Tint.Violet.fg) }
+                            Column(Modifier.weight(1f)) {
+                                Text(batchLineText(vm, it), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                it.warnings.forEach { w ->
+                                    Text(w, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Dim.Danger)
+                                }
+                            }
+                            IconButton(onClick = { items.removeAt(i) }) {
+                                Icon(Ic.Trash, "Remove call ${i + 1}", Modifier.size(20.dp), tint = Dim.Mid)
+                            }
                         }
-                        Text("Change", fontSize = 13.sp, color = Dim.Accent)
                     }
                 }
+                OutlineButton("Add call", { adding = true }, icon = Ic.Plus, iconTint = Dim.Accent)
+
+                Text(
+                    "If a call fails", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Dim.Mid,
+                    modifier = Modifier.padding(start = 6.dp, top = 8.dp)
+                )
+                Segmented(listOf("Cancel all", "Keep going"), if (allOrNothing) 0 else 1) { allOrNothing = it == 0 }
             }
         }
         error?.let { Text(it, fontSize = 14.sp, color = Dim.Danger) }
@@ -450,25 +444,7 @@ private fun AddCallDialog(
         title = { Text("Add call") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Kind.entries.forEach { k ->
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .height(32.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(if (kind == k) Dim.RaisedSelected else Dim.Raised)
-                                .clickable { kind = k; error = null },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                k.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                                maxLines = 1, softWrap = false,
-                                color = if (kind == k) Dim.Ink else Dim.Mid
-                            )
-                        }
-                    }
-                }
+                Segmented(Kind.entries.map { it.label }, kind.ordinal) { kind = Kind.entries[it]; error = null }
                 if (kind == Kind.Token || kind == Kind.Approve) {
                     if (vm.tokens.isEmpty()) Text(
                         "No tokens on ${chain.name}. Add one in Settings.",
