@@ -63,28 +63,8 @@ private fun ProposalDialog(vm: WalletViewModel, address: String, item: WcService
     ) {
         PageHeader("Connect") { WcService.reject(item) }
 
-        // the site picks its own name: only the verified URL turns green. Red name: not verified.
-        Column(
-            Modifier
-                .clickable { siteInfo = true }
-                .padding(top = 4.dp)) {
-            Text(
-                p.name.sanitize(80).ifBlank { "Unknown site" },
-                fontSize = 22.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (verified) Dim.Ink else Dim.Danger,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                siteUrl,
-                fontSize = 14.sp,
-                color = if (verified) TxOk else Dim.Mid,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        if (blocked) Text(warn, fontSize = 14.sp, color = Dim.Danger)
+        SiteCard(p.name, siteUrl, verified) { siteInfo = true }
+        if (blocked) WarnCard(warn)
 
         TxCard {
             TxPartyRow("Wallet", rememberParty(vm, address))
@@ -94,8 +74,7 @@ private fun ProposalDialog(vm: WalletViewModel, address: String, item: WcService
             TxRow("Networks", "${vm.chains.size} saved")
             TxLine()
             Text(
-                "Shares this wallet's address on all chains saved in it. " +
-                        "The site can request signatures and transactions. Each one needs your approval.",
+                "Shares this wallet's address on all saved chains. Each request still needs your approval.",
                 fontSize = 14.sp,
                 color = Dim.Mid,
                 modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)

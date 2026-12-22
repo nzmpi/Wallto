@@ -211,7 +211,7 @@ fun WcBatchScreen(
         )
 
         when (parsed) {
-            is Req.Bad -> Text(parsed.why, fontSize = 15.sp, color = Dim.Danger)
+            is Req.Bad -> WarnCard(parsed.why)
             is Req.Ok -> {
                 val c = parsed.chain
                 TxAmount(
