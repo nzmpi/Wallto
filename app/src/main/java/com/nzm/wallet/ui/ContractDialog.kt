@@ -274,7 +274,7 @@ fun ContractDialog(
                 SentTicket(
                     chain, status, h, prep?.sig?.signature?.substringBefore('(') ?: "Contract call",
                     p?.value?.takeIf { it.signum() > 0 }?.let { "with ${fmt(it, chain)}" },
-                    rememberParty(vm, from), contractParty(vm, p?.to ?: contract, savedNow), "Contract"
+                    rememberParty(vm, from), contractParty(vm, chain, p?.to ?: contract), "Contract"
                 )
             }
 
@@ -287,7 +287,7 @@ fun ContractDialog(
                             "Calling", prep.sig.signature.substringBefore('('),
                             if (p.value.signum() > 0) "with ${fmt(p.value, chain, chain.decimals)}" else null
                         )
-                        Parties(rememberParty(vm, p.from), contractParty(vm, p.to, savedNow), "Contract")
+                        Parties(rememberParty(vm, p.from), contractParty(vm, chain, p.to), "Contract")
                         if (prep.values.isNotEmpty()) Column(
                             Modifier
                                 .padding(top = 14.dp)
@@ -627,7 +627,9 @@ fun ContractDialog(
 }
 
 @Composable
-private fun contractParty(vm: WalletViewModel, address: String, saved: SavedContract?): Party {
+private fun contractParty(vm: WalletViewModel, chain: Chain, address: String): Party {
+    // by the address of the plan: the form can change while the plan is built
+    val saved = SavedContracts.find(chain.chainId, address)
     val party = rememberParty(vm, address)
     return if (party.sub == null && saved != null) Party(
         saved.name,
