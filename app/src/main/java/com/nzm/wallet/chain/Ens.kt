@@ -99,9 +99,8 @@ object Ens {
             } catch (_: IOException) {
                 continue
             }
-            if (name.isNotEmpty() && name.length <= 64 && name.none { it.isISOControl() || it.isWhitespace() }) {
-                return name
-            }
+            // same rule as for typed names: a look-alike must not stand in for the name it copies
+            if (name.length <= 64 && normalize(name) == name) return name
         }
         return null
     }
