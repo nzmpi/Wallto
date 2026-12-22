@@ -101,6 +101,11 @@ object Helpers {
         }
     }
 
+    /** Coins sent along with a contract call: nothing typed and any way to write 0 both mean none. */
+    fun parseCallValue(text: String, decimals: Int): BigInteger =
+        if (text.isBlank() || ZERO_AMOUNT.matches(text.trim())) BigInteger.ZERO else parseAmount(text, decimals)
+
+    private val ZERO_AMOUNT = Regex("0+([.,]0*)?|[.,]0+")
     private val AMBIGUOUS = Regex(",\\d{3}$")
     private val AMOUNT = Regex("\\d+([.,]\\d*)?|[.,]\\d+")
 

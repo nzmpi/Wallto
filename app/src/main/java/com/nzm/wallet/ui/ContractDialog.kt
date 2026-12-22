@@ -57,7 +57,7 @@ import com.nzm.wallet.ui.theme.Tint
 import com.nzm.wallet.utils.Constants.SHAPE
 import com.nzm.wallet.utils.Helpers.fmt
 import com.nzm.wallet.utils.Helpers.isValidAddress
-import com.nzm.wallet.utils.Helpers.parseAmount
+import com.nzm.wallet.utils.Helpers.parseCallValue
 import com.nzm.wallet.utils.Helpers.shortAddress
 import java.math.BigInteger
 import kotlin.coroutines.cancellation.CancellationException
@@ -181,8 +181,8 @@ fun ContractDialog(
     val values = sig?.let { s ->
         runCatching { AbiCodec.parseArgs(s, if (useAbi) argVals else argsText.replace("\r", "").split("\n")) }
     }
-    val badValue = if (!write || valueText.isBlank()) null
-    else runCatching { parseAmount(valueText, chain.decimals) }.exceptionOrNull()?.message
+    val badValue = if (!write) null
+    else runCatching { parseCallValue(valueText, chain.decimals) }.exceptionOrNull()?.message
     val canGo = !busy && validAddr && values?.isSuccess == true && badValue == null
 
     val p = editor.plan
@@ -216,7 +216,7 @@ fun ContractDialog(
     fun act() = runner.launch {
         readResult = null
         // read now: the field can change while the network answers
-        val value = if (!write || valueText.isBlank()) BigInteger.ZERO else parseAmount(valueText, chain.decimals)
+        val value = if (write) parseCallValue(valueText, chain.decimals) else BigInteger.ZERO
         val pr = prepare(chain, contract, sig ?: return@launch, values?.getOrNull() ?: return@launch)
         if (!write) {
             val raw = ethCall(chain.rpcUrl, from, pr.to, data = pr.data)

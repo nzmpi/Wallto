@@ -54,6 +54,7 @@ import com.nzm.wallet.utils.Constants.ZERO
 import com.nzm.wallet.utils.Helpers.fmt
 import com.nzm.wallet.utils.Helpers.isValidAddress
 import com.nzm.wallet.utils.Helpers.parseAmount
+import com.nzm.wallet.utils.Helpers.parseCallValue
 import com.nzm.wallet.utils.Helpers.shortAddress
 import com.nzm.wallet.utils.Helpers.shortAmount
 import java.math.BigInteger
@@ -392,7 +393,7 @@ private fun AddCallDialog(
                 val dest = addr(to, "contract")
                 val s = AbiCodec.parseSignature(picked.signature(sig))
                 val values = AbiCodec.parseArgs(s, args.replace("\r", "").split("\n"))
-                val v = if (value.isBlank()) BigInteger.ZERO else parseAmount(value, chain.decimals)
+                val v = parseCallValue(value, chain.decimals)
                 BatchItem(
                     "Call " + s.signature.substringBefore('('),
                     dest,
