@@ -426,7 +426,11 @@ private fun ActivityDetail(
             title = "Remove from history?",
             text = "Only removes this entry on this phone. The transaction stays on the blockchain.",
             confirmLabel = "Remove",
-            onConfirm = { vm.removeTx(r.chainId, r.hash); confirmRemove = false; onClose() },
+            onConfirm = {
+                vm.removeTx(r.chainId, r.hash)
+                vm.offerUndo("Removed from history") { vm.restoreTx(r) }
+                confirmRemove = false; onClose()
+            },
             onDismiss = { confirmRemove = false }
         )
     }

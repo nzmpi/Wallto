@@ -442,6 +442,7 @@ private fun TokensPage(
             onConfirm = {
                 scope.launch { vm.tokenRepo.remove(t.chainId, t.address) }
                 IconStore.forgetToken(t.chainId, t.address)
+                vm.offerUndo("Removed ${t.symbol}") { vm.restoreToken(t) }
                 removing = null
             },
             onDismiss = { removing = null }
@@ -641,7 +642,11 @@ private fun ContactsPage(vm: WalletViewModel, onBack: () -> Unit) {
             title = "Remove ${c.name}?",
             text = "Only the saved name is removed.\n\n${c.address}",
             confirmLabel = "Remove",
-            onConfirm = { vm.deleteContact(c.address); removing = null },
+            onConfirm = {
+                vm.deleteContact(c.address)
+                vm.offerUndo("Removed ${c.name}") { vm.saveContact(c) }
+                removing = null
+            },
             onDismiss = { removing = null }
         )
     }

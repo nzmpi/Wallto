@@ -1,5 +1,22 @@
 package com.nzm.wallet.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
+import com.nzm.wallet.ui.theme.Tint
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -74,10 +91,29 @@ fun SimulationCard(vm: WalletViewModel, chain: Chain, plan: TxPlan) {
     }
 
     val supported = TxSim.supported(chain.chainId)
-    TxCard(Modifier.clickable(enabled = !busy && supported) {
-        val k = key
-        if (k == null) keyDialog = true else run(k)
-    }) {
+    val r0 = result
+    // the card takes the colour of the outcome: red for a revert or an approval, green otherwise
+    val bg by animateColorAsState(
+        when {
+            error != null -> Tint.Red.bg
+            r0 == null -> Dim.Card
+            r0.failure != null || r0.approvals.isNotEmpty() -> Tint.Red.bg
+            else -> Tint.Green.bg
+        },
+        tween(450), label = "simBg"
+    )
+    val pulse = rememberInfiniteTransition(label = "sim")
+    val alpha by pulse.animateFloat(1f, 0.35f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "a")
+    val sweep by pulse.animateFloat(-0.3f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "s")
+    TxCard(
+        Modifier
+            .clickable(enabled = !busy && supported) {
+                val k = key
+                if (k == null) keyDialog = true else run(k)
+            }
+            .animateContentSize(),
+        color = bg
+    ) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -93,9 +129,27 @@ fun SimulationCard(vm: WalletViewModel, chain: Chain, plan: TxPlan) {
                     result != null || error != null -> "Tap to run again"
                     else -> "Tap to simulate"
                 },
-                fontSize = 14.sp, color = if (supported) Dim.Accent else Dim.Mid
+                fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                color = if (supported) Dim.Accent else Dim.Mid,
+                modifier = if (busy) Modifier.graphicsLayer { this.alpha = alpha } else Modifier
             )
         }
+        if (busy) Box(
+            Modifier
+                .padding(top = 8.dp)
+                .fillMaxWidth()
+                .height(3.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(Dim.Line)
+                .drawWithContent {
+                    // a short highlight sweeping left to right while the simulation runs
+                    drawRect(
+                        Dim.Accent,
+                        topLeft = Offset(size.width * sweep, 0f),
+                        size = Size(size.width * 0.3f, size.height)
+                    )
+                }
+        )
         error?.let {
             Text(
                 it,
@@ -121,8 +175,8 @@ fun SimulationCard(vm: WalletViewModel, chain: Chain, plan: TxPlan) {
                         color = Dim.Mid
                     )
                 }
-                r.lines.forEach { l ->
-                    Column(Modifier.padding(vertical = 4.dp)) {
+                r.lines.forEachIndexed { i, l ->
+                    Column(Modifier.riseIn(i).padding(vertical = 4.dp)) {
                         Text(
                             if (l.incoming) "You receive" else "You send",
                             fontSize = 12.sp,

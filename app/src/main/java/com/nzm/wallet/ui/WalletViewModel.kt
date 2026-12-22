@@ -21,6 +21,8 @@ import com.nzm.wallet.dbs.Contact
 import com.nzm.wallet.dbs.Token
 import com.nzm.wallet.dbs.TokenRepository
 import com.nzm.wallet.dbs.TxRecord
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 import com.nzm.wallet.dbs.WalletRow
 import com.nzm.wallet.dbs.syncWithVault
 import com.nzm.wallet.dbs.txRecordOf
@@ -410,6 +412,34 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeTx(chainId: Long, hash: String) {
         viewModelScope.launch { activityDao.delete(chainId, hash) }
+    }
+
+    fun restoreTx(r: TxRecord) {
+        viewModelScope.launch { activityDao.upsert(r) }
+    }
+
+    fun restoreToken(t: Token) {
+        viewModelScope.launch { tokenRepo.add(t) }
+    }
+
+    /** What the last removal can put back, shown as a toast with Undo for a few seconds. */
+    class Undo(val text: String, val restore: () -> Unit)
+
+    var undo by mutableStateOf<Undo?>(null)
+        private set
+
+    fun offerUndo(text: String, restore: () -> Unit) {
+        val u = Undo(text, restore)
+        undo = u
+        viewModelScope.launch {
+            delay(4_000.milliseconds)
+            if (undo === u) undo = null
+        }
+    }
+
+    fun undoLast() {
+        undo?.restore?.invoke()
+        undo = null
     }
 
     fun clearHistory() {

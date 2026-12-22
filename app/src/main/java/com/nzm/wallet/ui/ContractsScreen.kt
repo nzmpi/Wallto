@@ -147,7 +147,11 @@ fun ContractsScreen(
             title = "Remove ${c.name}?",
             text = "Only removes it from this list on this phone.",
             confirmLabel = "Remove",
-            onConfirm = { SavedContracts.remove(c.id); toRemove = null },
+            onConfirm = {
+                SavedContracts.remove(c.id)
+                vm.offerUndo("Removed ${c.name}") { SavedContracts.add(c.chainId, c.address, c.name, c.abi) }
+                toRemove = null
+            },
             onDismiss = { toRemove = null }
         )
     }
