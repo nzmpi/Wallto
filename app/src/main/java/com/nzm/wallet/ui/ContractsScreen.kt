@@ -63,7 +63,7 @@ fun ContractsScreen(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
+            .padding(start = 20.dp, end = 20.dp, bottom = LocalNavPad.current)
             .padding(top = 12.dp, bottom = 24.dp)
     ) {
         TabHeader("Contracts", chain, onChainMenu)

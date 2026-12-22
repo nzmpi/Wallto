@@ -1,17 +1,33 @@
 package com.nzm.wallet.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.key
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import com.nzm.wallet.ui.theme.Tint
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,132 +72,132 @@ fun AssetsScreen(
     val shownTokens = vm.tokens.filter { vm.tokenBalances[it.address]?.signum() != 0 }
     val hiddenCount = vm.tokens.size - shownTokens.size
 
+    val rows = buildList {
+        add(AssetLine(chain.symbol, chain.name, vm.amountText(vm.nativeBalance, chain.decimals), vm.fiat(null, vm.nativeBalance), null))
+        shownTokens.forEach { t ->
+            val raw = vm.tokenBalances[t.address]
+            add(
+                AssetLine(
+                    t.symbol, t.name,
+                    if (vm.tokenBalances.containsKey(t.address)) vm.amountText(raw, t.decimals) else "…",
+                    vm.fiat(t, raw), t
+                )
+            )
+        }
+    }
+    val dim by animateFloatAsState(if (vm.loading) 0.45f else 1f, tween(300), label = "dim")
+    val blur by animateDpAsState(if (vm.loading) 3.dp else 0.dp, tween(300), label = "blur")
+
     LazyColumn(
         Modifier
             .fillMaxSize()
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 16.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = LocalNavPad.current)
     ) {
         item {
             val maxName = with(LocalDensity.current) {
                 LocalWindowInfo.current.containerSize.width.toDp()
-            } * 0.35f
+            } * 0.5f
             Row(
                 Modifier
                     .fillMaxWidth()
                     .padding(top = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                WalletChip(
-                    vm.walletLabel(address),
-                    Modifier
-                        .widthIn(max = maxName)
-                        .offset((-6).dp),
-                    onWalletMenu
-                )
-                Spacer(Modifier.width(1.dp))
-                CopyAddressButton(address)
-                Spacer(Modifier.width(1.dp))
-                QrButton { qrOpen = true }
-                Spacer(Modifier.weight(1f))
+                WalletChip(vm.walletLabel(address), Modifier.widthIn(max = maxName), onWalletMenu)
+                Spacer(Modifier.weight(1f).widthIn(min = 12.dp))
                 ChainChip(chain, onChainMenu)
             }
         }
         item {
-            Spacer(Modifier.height(32.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 6.dp, top = 32.dp)) {
+                Column(Modifier.weight(1f).graphicsLayer { alpha = dim }.blur(blur)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AnimatedContent(
+                            if (hide) mask else vm.amountText(vm.nativeBalance, chain.decimals),
+                            transitionSpec = {
+                                (slideInVertically(tween(380, easing = FastOutSlowInEasing)) { it / 3 } + fadeIn(tween(300))) togetherWith
+                                        (slideOutVertically(tween(260)) { -it / 3 } + fadeOut(tween(160)))
+                            },
+                            modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
+                            label = "balance"
+                        ) { text ->
+                            Text(
+                                text,
+                                fontSize = 56.sp,
+                                lineHeight = 60.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = (-2).sp,
+                                maxLines = 1,
+                                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(28.sp, 56.sp)
+                            )
+                        }
+                        Text(chain.symbol, fontSize = 20.sp, color = Dim.Mid, modifier = Modifier.alignByBaseline())
+                    }
+                    val sub = vm.fiat(null, vm.nativeBalance)
                     Text(
-                        if (hide) mask else vm.amountText(vm.nativeBalance, chain.decimals),
-                        fontSize = 48.sp,
-                        lineHeight = 52.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = (-1.4).sp,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .alignByBaseline()
-                    )
-                    Text(
-                        chain.symbol,
-                        fontSize = 20.sp,
+                        if (sub == null) "" else if (hide) mask else sub,
+                        fontSize = 17.sp,
                         color = Dim.Mid,
-                        modifier = Modifier.alignByBaseline()
+                        modifier = Modifier.padding(top = 6.dp).height(24.dp)
                     )
                 }
                 HideBalancesButton(hide) { vm.toggleHideBalances() }
             }
-            val sub = vm.fiat(null, vm.nativeBalance)
-            if (sub != null) {
-                Text(
-                    if (hide) mask else sub,
-                    fontSize = 16.sp,
-                    color = Dim.Mid,
-                    modifier = Modifier.padding(top = 10.dp)
-                )
-            }
             vm.balanceError?.let {
                 Text(
                     "Can't load balances: $it",
-                    fontSize = 13.sp, color = Dim.Danger, modifier = Modifier.padding(top = 10.dp)
+                    fontSize = 13.sp, color = Dim.Danger, modifier = Modifier.padding(start = 6.dp, top = 8.dp)
                 )
             }
-            Spacer(Modifier.height(28.dp))
-            PrimaryButton("Send", onClick = { onSend(null) }, icon = Ic.Send)
+            Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PrimaryButton("Send", onClick = { onSend(null) }, icon = Ic.Send, modifier = Modifier.weight(2f).height(60.dp))
+                SecondaryButton("Receive", Ic.Qr, Tint.Green.fg, Modifier.weight(1f).height(60.dp)) { qrOpen = true }
+            }
         }
         item {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(top = 28.dp, bottom = 4.dp),
+                    .padding(start = 6.dp, top = 22.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    "Assets",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
-                )
+                Text("Assets", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 RefreshButton(vm.loading) { vm.refresh(force = true) }
                 TextButton(onClick = { addToken = true }) {
-                    Text(
-                        "Add token",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Dim.Accent
-                    )
+                    Text("Add token", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Dim.Accent)
                 }
             }
         }
-        item(key = "native") {
-            AssetRow(
-                initial = chain.symbol.take(1).uppercase(),
-                icon = { AssetIcon(chain, null, 40.dp, chain.symbol.take(1).uppercase()) },
-                title = chain.symbol,
-                subtitle = chain.name,
-                amount = if (hide) mask else vm.amountText(vm.nativeBalance, chain.decimals),
-                fiat = vm.fiat(null, vm.nativeBalance)?.let { if (hide) mask else it },
-                native = true
-            )
-        }
-        items(shownTokens, key = { it.address }) { t ->
-            val known = vm.tokenBalances.containsKey(t.address)
-            val raw = vm.tokenBalances[t.address]
-            AssetRow(
-                initial = t.symbol.take(1).uppercase(),
-                icon = { AssetIcon(chain, t, 40.dp, t.symbol.take(1).uppercase()) },
-                title = t.symbol,
-                subtitle = t.name,
-                amount = if (hide) mask else if (known) vm.amountText(raw, t.decimals) else "…",
-                fiat = vm.fiat(t, raw)?.let { if (hide) mask else it },
-                onClick = { info = t }
-            )
-        }
         item {
-            Hairline()
+            Column(
+                Modifier
+                    .padding(top = 4.dp)
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(Dim.Card)
+                    .padding(6.dp)
+            ) {
+                rows.forEachIndexed { i, r ->
+                    key(r.token?.address ?: "native") {
+                        AssetRow(
+                            initial = r.symbol.take(1).uppercase(),
+                            icon = { AssetIcon(chain, r.token, 42.dp, r.symbol.take(1).uppercase()) },
+                            title = r.symbol,
+                            subtitle = r.name,
+                            amount = if (hide) mask else r.amount,
+                            fiat = r.fiat?.let { if (hide) mask else it },
+                            native = r.token == null,
+                            valueModifier = Modifier.graphicsLayer { alpha = dim }.blur(blur),
+                            modifier = Modifier.riseIn(i),
+                            onClick = r.token?.let { t -> { info = t } }
+                        )
+                    }
+                }
+            }
             if (hiddenCount > 0) {
                 Text(
-                    "$hiddenCount token${if (hiddenCount == 1) "" else "s"} with zero balance hidden. Manage in Settings → Tokens.",
-                    fontSize = 13.sp, color = Dim.Mid, modifier = Modifier.padding(top = 12.dp)
+                    "$hiddenCount zero-balance token${if (hiddenCount == 1) "" else "s"} hidden",
+                    fontSize = 13.sp, color = Dim.Mid, modifier = Modifier.padding(start = 6.dp, top = 12.dp)
                 )
             }
             Spacer(Modifier.height(24.dp))
@@ -197,3 +213,5 @@ fun AssetsScreen(
     }
     if (qrOpen) QrDialog(vm.walletLabel(address), address) { qrOpen = false }
 }
+
+private data class AssetLine(val symbol: String, val name: String, val amount: String, val fiat: String?, val token: Token?)

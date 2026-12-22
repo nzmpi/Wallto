@@ -67,7 +67,8 @@ fun ActivityScreen(activity: FragmentActivity, vm: WalletViewModel, address: Str
     LazyColumn(
         Modifier
             .fillMaxSize()
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 20.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = LocalNavPad.current)
     ) {
         item {
             Row(

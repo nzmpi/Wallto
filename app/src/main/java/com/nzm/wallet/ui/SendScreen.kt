@@ -628,11 +628,13 @@ fun SendScreen(
                                     Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    var tokBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
                                     Box {
                                         Row(
                                             Modifier
+                                                .menuAnchor { tokBounds = it }
                                                 .clip(RoundedCornerShape(16.dp))
-                                                .clickable { tokenMenu = true }
+                                                .clickable { MenuAnchor.token = tokBounds; tokenMenu = true }
                                                 .padding(vertical = 4.dp, horizontal = 2.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(12.dp)
