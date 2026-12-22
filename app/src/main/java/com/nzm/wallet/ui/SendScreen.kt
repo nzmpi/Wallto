@@ -1,5 +1,15 @@
 package com.nzm.wallet.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import com.nzm.wallet.ui.theme.Tint
 import android.content.ClipboardManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -120,6 +130,9 @@ fun SendScreen(
     var batchOpen by remember { mutableStateOf(false) }
     val batchOk = rememberBatchSupport(chain, from)
     var planName by remember { mutableStateOf<String?>(null) }
+    var contactsOpen by remember { mutableStateOf(false) }
+    // amount Max filled in, with the fee it keeps back (native coin only)
+    var feeNote by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val p = editor.plan
     val h = hash
@@ -205,6 +218,8 @@ fun SendScreen(
                     // leave room for the fee, with headroom
                     val reserve = SendTx.feeReserve(chain, from)
                     v = (b - reserve).max(BigInteger.ZERO)
+                    feeNote = BigDecimal(v).movePointLeft(decimals).stripTrailingZeros().toPlainString() to
+                            shortAmount(reserve, decimals)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -350,7 +365,7 @@ fun SendScreen(
                         .imePadding()
                         .padding(horizontal = 20.dp)
                 ) {
-                    // header (input page only; review and status use PageHeader)
+                    // header (input page only; review and status have their own)
                     if (h == null && p == null) Row(
                         Modifier
                             .fillMaxWidth()
@@ -377,35 +392,18 @@ fun SendScreen(
                                     .padding(top = 8.dp, bottom = 16.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                PageHeader("Sent") { requestClose() }
+                                Text("Sent", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                                 if (p != null) {
                                     val tk = p.token
                                     val ta = p.tokenAmount
-                                    if (tk != null && ta != null) {
-                                        AmountBlock(
-                                            "Sent",
-                                            fmt(ta, tk),
-                                            vm.fiat(tk, ta)
-                                        )
-                                    } else {
-                                        AmountBlock(
-                                            "Sent",
-                                            fmt(p.value, chain),
-                                            vm.fiat(null, p.value)
-                                        )
-                                    }
                                     val dest = p.recipient ?: p.to
-                                    TxCard {
-                                        TxPartyRow("From", rememberParty(vm, p.from))
-                                        TxLine()
-                                        TxPartyRow(
-                                            "To",
-                                            if (ensName != null) Party(
-                                                ensName,
-                                                shortAddress(dest)
-                                            ) else rememberParty(vm, dest)
-                                        )
-                                    }
+                                    SendHero(
+                                        "Sent",
+                                        if (tk != null && ta != null) fmt(ta, tk) else fmt(p.value, chain),
+                                        if (tk != null && ta != null) vm.fiat(tk, ta) else vm.fiat(null, p.value),
+                                        rememberParty(vm, p.from),
+                                        if (ensName != null) Party(ensName, shortAddress(dest)) else rememberParty(vm, dest)
+                                    )
                                 }
                                 TxStatusCard(result, h)
                             }
@@ -429,47 +427,36 @@ fun SendScreen(
                                     .padding(top = 8.dp, bottom = 16.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                PageHeader("Review") { requestClose() }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(
+                                        onClick = { if (!busy) discardDialog = true },
+                                        modifier = Modifier.offset(x = (-12).dp)
+                                    ) { Icon(Ic.Close, "Close", Modifier.size(22.dp)) }
+                                    Text(
+                                        "Review", fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.offset(x = (-8).dp)
+                                    )
+                                }
                                 val tk = p.token
                                 val ta = p.tokenAmount
-                                if (tk != null && ta != null) {
-                                    AmountBlock(
-                                        "Sending",
-                                        fmt(ta, tk),
-                                        vm.fiat(tk, ta)
-                                    )
-                                } else {
-                                    AmountBlock(
-                                        "Sending",
-                                        fmt(p.value, chain),
-                                        vm.fiat(null, p.value)
-                                    )
-                                }
-
-                                // from / to: ENS name, then your name, then short address
-                                TxCard {
-                                    TxPartyRow("From", rememberParty(vm, p.from))
-                                    TxLine()
-                                    TxPartyRow(
-                                        "To",
-                                        if (ensName != null) Party(
-                                            ensName,
-                                            shortAddress(dest)
-                                        ) else rememberParty(vm, dest)
-                                    )
-                                }
+                                SendHero(
+                                    "Sending",
+                                    if (tk != null && ta != null) fmt(ta, tk) else fmt(p.value, chain),
+                                    if (tk != null && ta != null) vm.fiat(tk, ta) else vm.fiat(null, p.value),
+                                    rememberParty(vm, p.from),
+                                    if (ensName != null) Party(ensName, shortAddress(dest)) else rememberParty(vm, dest)
+                                )
                                 if (isFirstTime(dest)) {
                                     Text(
-                                        "First time sending to this address. Check every character before you sign.",
+                                        "First time sending to this address.",
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = Dim.Accent
+                                        color = Tint.Amber.fg
                                     )
                                 }
                                 if (ensName != null && chain.chainId != 1L) {
                                     Text(
-                                        "Resolved on Ethereum. Make sure you control this address on ${chain.name}. " +
-                                                "Contract wallets (like Safe) may not exist at the same address on other chains.",
+                                        "Resolved on Ethereum. Check it is yours on ${chain.name}.",
                                         fontSize = 14.sp, color = Dim.Danger
                                     )
                                 }
@@ -599,66 +586,40 @@ fun SendScreen(
 
                         // ---------- input ----------
                         else -> {
+                            val units = try {
+                                parseAmount(amount, decimals)
+                            } catch (_: Exception) {
+                                null
+                            }
+                            val over = units != null && remaining != null && units > remaining
+                            val shake = remember { Animatable(0f) }
+                            LaunchedEffect(over) {
+                                if (over) for (x in listOf(-7f, 7f, -7f, 7f, 0f)) shake.animateTo(x, tween(50))
+                            }
                             Column(
                                 Modifier
                                     .weight(1f)
                                     .verticalScroll(rememberScrollState())
+                                    .padding(top = 12.dp)
                             ) {
-                                Spacer(Modifier.height(12.dp))
-                                Row(
-                                    Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                // amount
+                                Column(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(26.dp))
+                                        .background(Dim.Card)
+                                        .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 16.dp)
                                 ) {
-                                    Text("Send", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                    Text(
-                                        "Max: " + (remaining?.let { vm.amountText(it, decimals) }
-                                            ?: "…"),
-                                        fontSize = 14.sp, color = Dim.Accent,
-                                        modifier = Modifier.clickable(enabled = remaining != null) {
-                                            fill(
-                                                100
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            "Send", fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        TextButton(enabled = remaining != null, onClick = { fill(100) }) {
+                                            Text(
+                                                "Max: " + (remaining?.let { vm.amountText(it, decimals) } ?: "…"),
+                                                fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Dim.Accent
                                             )
-                                        }
-                                    )
-                                }
-                                Spacer(Modifier.height(14.dp))
-
-                                // token + amount
-                                Row(
-                                    Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    var tokBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-                                    Box {
-                                        Row(
-                                            Modifier
-                                                .menuAnchor { tokBounds = it }
-                                                .clip(RoundedCornerShape(16.dp))
-                                                .clickable { MenuAnchor.token = tokBounds; tokenMenu = true }
-                                                .padding(vertical = 4.dp, horizontal = 2.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                        ) {
-                                            AssetIcon(
-                                                chain,
-                                                token,
-                                                44.dp,
-                                                symbol.take(1).uppercase()
-                                            )
-                                            Column {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                                ) {
-                                                    Text(
-                                                        symbol,
-                                                        fontSize = 22.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        maxLines = 1
-                                                    )
-                                                    Icon(Ic.ChevronDown, null, Modifier.size(16.dp))
-                                                }
-                                            }
                                         }
                                     }
                                     BasicTextField(
@@ -670,174 +631,187 @@ fun SendScreen(
                                         },
                                         singleLine = true,
                                         textStyle = TextStyle(
-                                            fontSize = 36.sp, fontWeight = FontWeight.SemiBold,
-                                            color = Dim.Ink, textAlign = TextAlign.End
+                                            fontSize = 54.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-2).sp,
+                                            color = Dim.Ink, textAlign = TextAlign.Center
                                         ),
                                         cursorBrush = SolidColor(Dim.Accent),
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                         decorationBox = { inner ->
-                                            Box(
-                                                Modifier.fillMaxWidth(),
-                                                contentAlignment = Alignment.CenterEnd
-                                            ) {
-                                                if (amount.isEmpty()) {
-                                                    Text(
-                                                        "0",
-                                                        fontSize = 36.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        color = Dim.Mid
-                                                    )
-                                                }
+                                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                                if (amount.isEmpty()) Text(
+                                                    "0", fontSize = 54.sp, fontWeight = FontWeight.SemiBold, color = Dim.Mid
+                                                )
                                                 inner()
                                             }
                                         },
                                         modifier = Modifier
-                                            .weight(1f)
-                                            .padding(start = 12.dp)
+                                            .fillMaxWidth()
+                                            .padding(end = 8.dp)
+                                            .offset { IntOffset(shake.value.dp.roundToPx(), 0) }
                                     )
-                                }
+                                    val note = feeNote
+                                    Text(
+                                        when {
+                                            over -> "Not enough $symbol"
+                                            note != null && token == null && amount == note.first ->
+                                                "Keeps ~${note.second} $symbol for the fee"
 
-                                // dollar value + 25 / 50
-                                Column(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 8.dp),
-                                    horizontalAlignment = Alignment.End
-                                ) {
-                                    val units = try {
-                                        parseAmount(amount, decimals)
-                                    } catch (_: Exception) {
-                                        null
-                                    }
-                                    vm.fiat(token, units)
-                                        ?.let { Text(it, fontSize = 14.sp, color = Dim.Mid) }
-                                    Spacer(Modifier.height(8.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            else -> vm.fiat(token, units) ?: ""
+                                        },
+                                        fontSize = 15.sp,
+                                        color = if (over) Dim.Danger else Dim.Mid,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(end = 8.dp)
+                                            .height(22.dp)
+                                    )
+                                    Row(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 12.dp, end = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        var tokBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+                                        Row(
+                                            Modifier
+                                                .height(46.dp)
+                                                .menuAnchor { tokBounds = it }
+                                                .clip(RoundedCornerShape(23.dp))
+                                                .background(Dim.Avatar)
+                                                .clickable { MenuAnchor.token = tokBounds; tokenMenu = true }
+                                                .padding(start = 7.dp, end = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                                        ) {
+                                            AssetIcon(chain, token, 32.dp, symbol.take(1).uppercase())
+                                            Text(symbol, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                            Icon(Ic.ChevronDown, "Choose asset", Modifier.size(16.dp))
+                                        }
+                                        Spacer(Modifier.weight(1f))
                                         PctChip("25%", remaining != null) { fill(25) }
                                         PctChip("50%", remaining != null) { fill(50) }
                                     }
                                 }
 
-                                Spacer(Modifier.height(28.dp))
-                                Hairline()
-                                Spacer(Modifier.height(16.dp))
-                                Text("To", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                Spacer(Modifier.height(10.dp))
-                                Row(
+                                // recipient
+                                Column(
                                     Modifier
+                                        .padding(top = 10.dp)
                                         .fillMaxWidth()
-                                        .height(56.dp)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(Dim.Raised)
-                                        .padding(start = 12.dp, end = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        .clip(RoundedCornerShape(26.dp))
+                                        .background(Dim.Card)
+                                        .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp)
                                 ) {
-                                    SendAvatar(saved?.name?.take(1)?.uppercase() ?: "", 28.dp)
-                                    BasicTextField(
-                                        value = to,
-                                        onValueChange = { to = it.trimStart() },
-                                        singleLine = true,
-                                        textStyle = TextStyle(fontSize = 16.sp, color = Dim.Ink),
-                                        cursorBrush = SolidColor(Dim.Accent),
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                                        decorationBox = { inner ->
-                                            Box(contentAlignment = Alignment.CenterStart) {
-                                                if (to.isEmpty()) Text(
-                                                    "Address or ENS name",
-                                                    fontSize = 16.sp,
-                                                    color = Dim.Mid
-                                                )
-                                                inner()
+                                    Text("To", fontSize = 14.sp, color = Dim.Mid)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        BasicTextField(
+                                            value = to,
+                                            onValueChange = { to = it.trimStart() },
+                                            singleLine = true,
+                                            textStyle = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Medium, color = Dim.Ink),
+                                            cursorBrush = SolidColor(Dim.Accent),
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                                            decorationBox = { inner ->
+                                                Box(contentAlignment = Alignment.CenterStart) {
+                                                    if (to.isEmpty()) Text(
+                                                        "Address or ENS name",
+                                                        fontSize = 17.sp,
+                                                        color = Dim.Mid
+                                                    )
+                                                    inner()
+                                                }
+                                            },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(44.dp)
+                                                .wrapContentHeight(Alignment.CenterVertically)
+                                        )
+                                        if (to.isEmpty()) {
+                                            IconButton(onClick = {
+                                                val cm =
+                                                    activity.getSystemService(ClipboardManager::class.java)
+                                                val t = cm.primaryClip?.takeIf { it.itemCount > 0 }
+                                                    ?.getItemAt(0)?.text?.toString()
+                                                if (!t.isNullOrBlank()) to = t.trim()
+                                            }) {
+                                                Icon(Ic.Paste, "Paste", Modifier.size(22.dp), tint = Dim.Mid)
                                             }
-                                        },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    if (to.isEmpty()) {
-                                        IconButton(onClick = {
-                                            val cm =
-                                                activity.getSystemService(ClipboardManager::class.java)
-                                            val t = cm.primaryClip?.takeIf { it.itemCount > 0 }
-                                                ?.getItemAt(0)?.text?.toString()
-                                            if (!t.isNullOrBlank()) to = t.trim()
-                                        }) {
-                                            Icon(
-                                                Ic.Paste,
-                                                "Paste",
-                                                Modifier.size(22.dp),
-                                                tint = Dim.Mid
-                                            )
-                                        }
-                                    } else {
-                                        if (target != null && saved == null) {
-                                            IconButton(onClick = { saveDialog = true }) {
-                                                Icon(
-                                                    Ic.UserPlus,
-                                                    "Save contact",
-                                                    Modifier.size(22.dp),
-                                                    tint = Dim.Accent
-                                                )
+                                        } else {
+                                            if (target != null && saved == null) {
+                                                IconButton(onClick = { saveDialog = true }) {
+                                                    Icon(Ic.UserPlus, "Save contact", Modifier.size(22.dp), tint = Dim.Accent)
+                                                }
+                                            }
+                                            IconButton(onClick = { to = "" }) {
+                                                Icon(Ic.Close, "Clear", Modifier.size(20.dp), tint = Dim.Mid)
                                             }
                                         }
-                                        IconButton(onClick = { to = "" }) {
-                                            Icon(
-                                                Ic.Close,
-                                                "Clear",
-                                                Modifier.size(20.dp),
-                                                tint = Dim.Mid
-                                            )
+                                        TextButton(onClick = { contactsOpen = true }) {
+                                            Text("Contacts", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Dim.Accent)
                                         }
                                     }
-                                }
-                                if (resolving) Text(
-                                    "Resolving…",
-                                    fontSize = 13.sp,
-                                    color = Dim.Mid,
-                                    modifier = Modifier.padding(top = 8.dp)
-                                )
-                                resolved?.let {
-                                    Text(
-                                        "→ $it",
-                                        fontSize = 12.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        color = Dim.Mid,
-                                        modifier = Modifier.padding(top = 8.dp)
-                                    )
-                                }
-                                saved?.let {
-                                    Text(
-                                        "Saved as ${it.name}",
-                                        fontSize = 13.sp,
-                                        color = Dim.Accent,
-                                        modifier = Modifier.padding(top = 8.dp)
-                                    )
-                                }
-                                if (saved == null && isFirstTime(target)) {
-                                    Text(
-                                        "First time sending to this address",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Dim.Danger,
-                                        modifier = Modifier.padding(top = 8.dp)
-                                    )
-                                }
-                                ensError?.let {
-                                    Text(
-                                        it,
-                                        fontSize = 13.sp,
-                                        color = Dim.Danger,
-                                        modifier = Modifier.padding(top = 8.dp)
-                                    )
+                                    // last people you sent to, one tap to fill
+                                    val recents = remember(vm.history, vm.contacts) {
+                                        vm.history.filter { it.kind != "call" }
+                                            .sortedByDescending { it.createdAt }
+                                            .map { it.recipient }
+                                            .distinctBy { it.lowercase() }
+                                            .take(3)
+                                    }
+                                    if (to.isEmpty() && recents.isNotEmpty()) Row(
+                                        Modifier
+                                            .padding(top = 4.dp)
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        recents.forEach { a ->
+                                            Box(
+                                                Modifier
+                                                    .height(34.dp)
+                                                    .clip(RoundedCornerShape(17.dp))
+                                                    .background(Dim.Avatar)
+                                                    .clickable { to = a }
+                                                    .padding(horizontal = 12.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    vm.contacts.firstOrNull { it.address.equals(a, true) }?.name
+                                                        ?: shortAddress(a),
+                                                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (resolving) Text("Resolving…", fontSize = 13.sp, color = Dim.Mid)
+                                    resolved?.let {
+                                        Text("→ $it", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = Dim.Mid)
+                                    }
+                                    saved?.let {
+                                        Text(
+                                            "Saved as ${it.name}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                            color = Tint.Green.fg, modifier = Modifier.padding(top = 4.dp)
+                                        )
+                                    }
+                                    if (saved == null && isFirstTime(target)) {
+                                        Text(
+                                            "First time sending to this address",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Tint.Amber.fg,
+                                            modifier = Modifier.padding(top = 4.dp)
+                                        )
+                                    }
+                                    ensError?.let {
+                                        Text(it, fontSize = 13.sp, color = Dim.Danger, modifier = Modifier.padding(top = 4.dp))
+                                    }
                                 }
 
                                 if (batchItems.isNotEmpty()) {
-                                    Spacer(Modifier.height(24.dp))
+                                    Spacer(Modifier.height(10.dp))
                                     TxCard {
-                                        Text(
-                                            "Batch (${batchItems.size})",
-                                            fontSize = 15.sp,
-                                            color = Dim.Mid
-                                        )
+                                        Text("Batch (${batchItems.size})", fontSize = 15.sp, color = Dim.Mid)
                                         batchItems.forEachIndexed { i, b ->
                                             Row(
                                                 Modifier
@@ -867,44 +841,18 @@ fun SendScreen(
                                             modifier = Modifier.padding(top = 4.dp)
                                         )
                                     }
-                                    Spacer(Modifier.height(12.dp))
                                 }
 
-                                // contacts, filtered by what is typed
+                                // contacts that match what is typed
                                 val q = to.trim().lowercase()
-                                val shown = vm.contacts.filter {
-                                    q.isEmpty() || it.name.lowercase()
-                                        .contains(q) || it.address.lowercase().startsWith(q)
+                                val shown = if (q.isEmpty() || saved != null) emptyList() else vm.contacts.filter {
+                                    it.name.lowercase().contains(q) || it.address.lowercase().startsWith(q)
                                 }
                                 if (shown.isNotEmpty()) {
-                                    Spacer(Modifier.height(24.dp))
-                                    SectionLabel("Contacts")
+                                    Spacer(Modifier.height(20.dp))
+                                    SectionLabel("Matching contacts")
                                     Spacer(Modifier.height(4.dp))
-                                    shown.forEach { c ->
-                                        Row(
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .height(60.dp)
-                                                .clickable { to = c.address },
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                        ) {
-                                            SendAvatar(c.name.take(1).uppercase(), 40.dp)
-                                            Column {
-                                                Text(
-                                                    c.name,
-                                                    fontSize = 16.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    maxLines = 1
-                                                )
-                                                Text(
-                                                    shortAddress(c.address) + (c.ens?.let { " · $it" }
-                                                        ?: ""),
-                                                    fontSize = 13.sp, color = Dim.Mid, maxLines = 1
-                                                )
-                                            }
-                                        }
-                                    }
+                                    shown.forEach { c -> ContactRow(c) { to = c.address } }
                                 }
                                 Spacer(Modifier.height(16.dp))
                             }
@@ -916,34 +864,33 @@ fun SendScreen(
                                     modifier = Modifier.padding(bottom = 8.dp)
                                 )
                             }
-                            if (batchOk || batchItems.isNotEmpty()) {
-                                OutlineButton(
-                                    "Add to batch",
-                                    onClick = { addToBatch() },
-                                    icon = Ic.Plus
-                                )
-                                Spacer(Modifier.height(8.dp))
-                            }
-                            Spacer(Modifier.height(8.dp))
                             val inBatch = batchItems.isNotEmpty()
                             val single = batchItems.size == 1 && !canReview
                             val count = batchItems.size + if (canReview) 1 else 0
-                            PrimaryButton(
-                                when {
-                                    busy -> "Working…"
-                                    !inBatch || single -> "Review"
-                                    else -> "Review batch ($count calls)"
-                                },
-                                onClick = {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                if (batchOk || inBatch) OutlineButton(
+                                    "Add to batch",
+                                    onClick = { addToBatch() },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                PrimaryButton(
                                     when {
-                                        !inBatch -> review()
-                                        single -> reviewSingle(batchItems[0])
-                                        canReview -> addToBatch(thenOpen = true)
-                                        else -> batchOpen = true
-                                    }
-                                },
-                                enabled = if (inBatch) !busy else canReview
-                            )
+                                        busy -> "Working…"
+                                        !inBatch || single -> "Review"
+                                        else -> "Review batch ($count)"
+                                    },
+                                    onClick = {
+                                        when {
+                                            !inBatch -> review()
+                                            single -> reviewSingle(batchItems[0])
+                                            canReview -> addToBatch(thenOpen = true)
+                                            else -> batchOpen = true
+                                        }
+                                    },
+                                    enabled = if (inBatch) !busy else canReview && !over,
+                                    modifier = Modifier.weight(2f)
+                                )
+                            }
                             Spacer(Modifier.height(16.dp))
                         }
                     }
@@ -992,6 +939,18 @@ fun SendScreen(
 
     if (addToken) TokenDialog(chain, vm.tokenRepo) { addToken = false }
 
+    if (contactsOpen) AlertDialog(
+        onDismissRequest = { contactsOpen = false },
+        title = { Text("Contacts") },
+        text = {
+            if (vm.contacts.isEmpty()) Text("No contacts yet. Save one with the person icon in the To field.", color = Dim.Mid)
+            else Column(Modifier.verticalScroll(rememberScrollState())) {
+                vm.contacts.forEach { c -> ContactRow(c) { to = c.address; contactsOpen = false } }
+            }
+        },
+        confirmButton = { TextButton(onClick = { contactsOpen = false }) { Text("Close") } }
+    )
+
     if (saveDialog && target != null) {
         var name by remember { mutableStateOf("") }
         AlertDialog(
@@ -1031,34 +990,68 @@ fun SendScreen(
     }
 }
 
+/** Amount on top, a perforated line, then From → To: the ticket at the top of Review and Sent. */
 @Composable
-private fun AmountBlock(label: String, amount: String, fiat: String?) {
+private fun SendHero(label: String, amount: String, fiat: String?, from: Party, to: Party) {
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp)
+            .clip(RoundedCornerShape(26.dp))
+            .background(Dim.Card)
+            .padding(18.dp)
     ) {
         Text(label, fontSize = 15.sp, color = Dim.Mid)
-        Text(amount, fontSize = 32.sp, fontWeight = FontWeight.SemiBold)
-        if (fiat != null) Text(fiat, fontSize = 15.sp, color = Dim.Mid)
+        Text(amount, fontSize = 40.sp, lineHeight = 48.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1.3).sp)
+        Text(fiat ?: "", fontSize = 17.sp, color = Dim.Mid)
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 16.dp)
+                .height(1.dp)
+        ) {
+            drawLine(
+                Dim.Outline, Offset(0f, 0f), Offset(size.width, 0f), 2f,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PartyCell("From", from, Alignment.Start, Modifier.weight(1f))
+            Icon(Ic.ChevronRight, null, Modifier.size(20.dp), tint = Dim.Mid)
+            PartyCell("To", to, Alignment.End, Modifier.weight(1f))
+        }
     }
 }
 
 @Composable
-private fun SendAvatar(text: String, size: Dp) {
-    Box(
+private fun PartyCell(label: String, p: Party, align: Alignment.Horizontal, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = align) {
+        Letter(p.main, 36.dp)
+        Text(label, fontSize = 13.sp, color = Dim.Mid, modifier = Modifier.padding(top = 6.dp))
+        Text(p.main, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        p.sub?.let { Text(it, fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = Dim.Mid, maxLines = 1) }
+    }
+}
+
+@Composable
+private fun ContactRow(c: Contact, onClick: () -> Unit) {
+    Row(
         Modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(Dim.Avatar),
-        contentAlignment = Alignment.Center
+            .fillMaxWidth()
+            .height(60.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
-            text,
-            fontSize = (size.value * 0.4f).sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Dim.Ink
-        )
+        Letter(c.name, 40.dp)
+        Column {
+            Text(c.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(
+                shortAddress(c.address) + (c.ens?.let { " · $it" } ?: ""),
+                fontSize = 13.sp, color = Dim.Mid, maxLines = 1
+            )
+        }
     }
 }
 
@@ -1066,16 +1059,15 @@ private fun SendAvatar(text: String, size: Dp) {
 private fun PctChip(label: String, enabled: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
-            .height(32.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Dim.Raised)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 14.dp),
+            .size(60.dp, 44.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(Dim.Nav)
+            .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Text(
             label,
-            fontSize = 13.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             color = if (enabled) Dim.Ink else Dim.Mid
         )

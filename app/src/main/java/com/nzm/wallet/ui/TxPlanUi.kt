@@ -53,6 +53,8 @@ internal fun TxNetworkCard(chain: Chain) {
             .fillMaxWidth()
             .height(36.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Network", fontSize = 15.sp, color = Dim.Mid, modifier = Modifier.weight(1f))
+            com.nzm.wallet.storage.ChainIcon(chain, 24.dp)
+            Spacer(Modifier.width(8.dp))
             Text(chain.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             if (chain.isTestnet) Text("  testnet", fontSize = 13.sp, color = Dim.Mid)
         }
@@ -88,7 +90,7 @@ internal fun TxFeeCard(
                     if (fiat != null) Text(coin, fontSize = 12.sp, color = Dim.Mid)
                 }
                 Spacer(Modifier.width(10.dp))
-                Icon(Ic.Edit, "Edit fee", Modifier.size(18.dp), tint = Dim.Mid)
+                Icon(Ic.Edit, "Edit fee", Modifier.size(18.dp), tint = Dim.Accent)
             }
         }
     }
@@ -119,7 +121,7 @@ private fun EditRow(
         Text(label, fontSize = 15.sp, color = Dim.Mid, modifier = Modifier.weight(1f))
         Text(value, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.width(10.dp))
-        Icon(Ic.Edit, description, Modifier.size(16.dp), tint = Dim.Mid)
+        Icon(Ic.Edit, description, Modifier.size(18.dp), tint = Dim.Accent)
     }
 }
 
