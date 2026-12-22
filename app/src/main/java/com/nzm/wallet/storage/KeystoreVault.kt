@@ -31,7 +31,8 @@ object KeystoreVault {
         val ks = KeyStore.getInstance(PROVIDER).apply { load(null) }
         val key = try {
             ks.getKey(ALIAS, null)
-        } catch (_: UnrecoverableKeyException) {
+        } catch (e: UnrecoverableKeyException) {
+            if (!isDeadKey(e)) throw e // "key lost" offers a reset, which would delete good wallets
             null
         }
         return key as? SecretKey ?: throw KeyLostException()

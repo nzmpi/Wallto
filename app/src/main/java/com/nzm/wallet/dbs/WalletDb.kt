@@ -41,6 +41,7 @@ interface WalletDao {
  * (address filled in later), removes rows whose secret is gone.
  */
 suspend fun WalletDao.syncWithVault(vaultIds: List<String>) {
+    if (vaultIds.isEmpty()) return // called only when a wallet exists, so the folder could not be read
     val rows = all()
     rows.filter { it.id !in vaultIds }.forEach { delete(it.id) }
     var n = rows.count { it.id in vaultIds }
