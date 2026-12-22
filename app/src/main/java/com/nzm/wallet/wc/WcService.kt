@@ -19,10 +19,13 @@ import com.nzm.wallet.chain.Rpc
 import com.nzm.wallet.utils.Helpers.getPrefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 
 object WcService {
     const val PERSONAL_SIGN = "personal_sign"
@@ -262,7 +265,27 @@ object WcService {
         )
     }
 
-    fun respondResult(item: Request, result: String) {
+    /** The request whose transaction is on its way. */
+    @Volatile
+    private var sending: Request? = null
+
+    /**
+     * Runs [block] and answers the site with its result as one step that a lock or a closed page cannot
+     * stop: a request that was sent but not answered would come back and be paid again. Main thread only.
+     */
+    suspend fun answer(item: Request, block: suspend () -> String) = withContext(NonCancellable) {
+        // after a lock the same request can be open again while the first send still runs
+        check(sending == null) { "Still sending. Wait a moment." }
+        check(item in _requests.value) { "This request is no longer open." }
+        sending = item
+        try {
+            respondResult(item, block())
+        } finally {
+            sending = null
+        }
+    }
+
+    private fun respondResult(item: Request, result: String) {
         _requests.update { l -> l.filter { it !== item } }
         send(
             item.request.topic,
@@ -284,7 +307,11 @@ object WcService {
             Wallet.Model.JsonRpcResponse.JsonRpcError(id = id, code = code, message = message)
         )
 
+    /** What each request was answered with, by topic and id. */
+    private val answers = ConcurrentHashMap<Pair<String, Long>, Wallet.Model.JsonRpcResponse>()
+
     private fun send(topic: String, response: Wallet.Model.JsonRpcResponse) {
+        answers[topic to response.id] = response
         WalletKit.respondSessionRequest(
             Wallet.Params.SessionRequestResponse(sessionTopic = topic, jsonRpcResponse = response),
             onSuccess = { },
@@ -464,6 +491,11 @@ object WcService {
             verifyContext: Wallet.Model.VerifyContext
         ) {
             refreshSessions()
+            // the SDK gives its oldest open request again whenever another one arrives, even when the
+            // answer is on its way or did not get through: never ask for the same one twice
+            val id = sessionRequest.request.id
+            answers[sessionRequest.topic to id]?.let { send(sessionRequest.topic, it); return }
+            if (_requests.value.any { it.request.topic == sessionRequest.topic && it.request.request.id == id }) return
             if (sessionRequest.request.method == SWITCH_CHAIN) {
                 handleSwitch(sessionRequest); return
             }
@@ -474,6 +506,15 @@ object WcService {
                 return
             }
             _requests.update { it + Request(sessionRequest, verifyContext) }
+        }
+
+        override fun onRequestExpired(request: Wallet.Model.ExpiredRequest) {
+            val item = _requests.value.firstOrNull {
+                it.request.topic == request.topic && it.request.request.id == request.id
+            } ?: return
+            _requests.update { l -> l.filter { it !== item } }
+            _status.value = if (item === sending) "The site's request expired while it was being sent. Check Activity."
+            else "A site's request expired. It was not signed."
         }
 
         override fun onConnectionStateChange(state: Wallet.Model.ConnectionState) {

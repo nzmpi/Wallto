@@ -144,6 +144,8 @@ fun WcRequestScreen(
     val req = item.request
     val cid = req.chainId?.removePrefix("eip155:")?.toLongOrNull()
     val chain = vm.chains.firstOrNull { it.chainId == cid }
+    // the request's own network, not the selected one. The page waits: it must not call a saved token unknown
+    val tokens = (rememberAllTokens(vm) ?: return).filter { it.chainId == cid }
     val (warn, blocked) = verdict(item.verify)
     val verified = isVerified(item.verify)
     val site = req.peerMetaData
@@ -209,8 +211,6 @@ fun WcRequestScreen(
         }
     }
 
-    val tokens =
-        if (chain != null && chain.chainId == vm.selected?.chainId) vm.tokens else emptyList()
     val summary =
         if (parsed is Parsed.Tx && chain != null) analyze(parsed.t, chain, tokens) else null
 
@@ -246,23 +246,33 @@ fun WcRequestScreen(
     fun approve() {
         if (!canApprove) return
         runner.launch {
-            val result: String = when (parsed) {
-                is Parsed.Msg -> session.sign { WcSigner.signPersonal(it, parsed.m.bytes) }
-                is Parsed.Typed -> session.sign { WcSigner.signTyped(it, parsed.t) }
+            when (parsed) {
+                is Parsed.Msg -> {
+                    val signature = session.sign { WcSigner.signPersonal(it, parsed.m.bytes) }
+                    WcService.answer(item) { signature }
+                }
+
+                is Parsed.Typed -> {
+                    val signature = session.sign { WcSigner.signTyped(it, parsed.t) }
+                    WcService.answer(item) { signature }
+                }
+
                 is Parsed.Tx -> {
                     val pl = editor.plan ?: return@launch
                     val desc = WcSigner.describe(parsed.t, tokens).first
-                    vm.annotateNext(site?.name ?: site?.url, desc.lineSequence().first())
-                    try {
-                        session.sign { SendTx.signAndSend(pl, it) }
-                    } finally {
-                        vm.annotateNext(null, null) // a canceled prompt must not label the next tx
+                    val signed = session.sign { SendTx.sign(pl, it) }
+                    WcService.answer(item) {
+                        vm.annotateNext(site?.name ?: site?.url, desc.lineSequence().first())
+                        try {
+                            SendTx.broadcast(pl, signed)
+                        } finally {
+                            vm.annotateNext(null, null) // a failed send must not label the next tx
+                        }
                     }
                 }
 
                 is Parsed.Bad -> return@launch
             }
-            WcService.respondResult(item, result)
             if (parsed is Parsed.Tx && isActive) vm.refresh()
         }
     }
@@ -365,7 +375,8 @@ private fun MessageBody(m: PersonalMsg) {
                 .background(Dim.Nav)
                 .padding(14.dp)
         ) { Text(m.text, fontSize = 13.sp, lineHeight = 20.sp, fontFamily = FontFamily.Monospace) }
-        Text("Proves you own this address. It does not move funds.", fontSize = 13.sp, color = Dim.Mid)
+        if (m.isText) Text("Proves you own this address. It does not move funds.", fontSize = 13.sp, color = Dim.Mid)
+        else Text("This can approve something you cannot see here.", fontSize = 13.sp, color = Dim.Danger)
     }
     TxAdvanced("Raw message (hex)") { Exact("Hex", Numeric.toHexString(m.bytes)) }
 }
@@ -385,20 +396,26 @@ private fun TypedBody(vm: WalletViewModel, chain: Chain, t: TypedReq, tokens: Li
             Exact("Token contract", permit.token)
             Exact("Spender", permit.spender)
             Kv("Expires", expiryText(permit.expires))
-            NetworkRow(chain, label = "Signed for")
+            SignedFor(chain, t)
         }
     } else {
         if (t.looksLikePermit) WarnCard(
             "This signature can let someone spend your tokens without a transaction. Only sign it on a site you trust."
         )
         Ticket(top = { Hero("Type", t.primaryType, t.domainName) }) {
-            NetworkRow(chain, label = "Signed for")
+            SignedFor(chain, t)
             t.verifyingContract?.let { Exact("Verifying contract", it) }
             Exact("Message", t.pretty)
         }
     }
     TxAdvanced("Raw typed data") { Exact("JSON", t.json.stripFormat()) }
 }
+
+/** The page refuses data for another chain than the request's, so a signed chain is [chain]. */
+@Composable
+private fun SignedFor(chain: Chain, t: TypedReq) =
+    if (t.chainSigned) NetworkRow(chain, label = "Signed for")
+    else Kv("Signed for", "Not tied to a network", color = Dim.Danger)
 
 private fun expiryText(seconds: BigInteger): String =
     // past year 9999 is how sites write "never"

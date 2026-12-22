@@ -45,6 +45,7 @@ fun WcBatchScreen(
     address: String,
     item: WcService.Request
 ) {
+    val tokens = rememberAllTokens(vm) ?: return
     val req = item.request
     val site = req.peerMetaData
     val (warn, blocked) = verdict(item.verify)
@@ -62,7 +63,7 @@ fun WcBatchScreen(
     val signerRow = session.row
     val isActive = session.isActive
 
-    val parsed = remember(item, signerRow?.id, signerNow) {
+    val parsed = remember(item, signerRow?.id, signerNow, tokens) {
         when {
             signerNow == null -> Req.Bad(
                 "Could not read which wallet this site connected with. Disconnect the site, then connect again.",
@@ -77,7 +78,7 @@ fun WcBatchScreen(
             else -> try {
                 val r = WcSigner.parseCalls(
                     req.request.params, signerNow, vm.chains,
-                    tokensFor = { if (it == vm.selected?.chainId) vm.tokens else emptyList() },
+                    tokensFor = { id -> tokens.filter { it.chainId == id } },
                     idTaken = { WcService.hasCall(req.topic, it) }
                 )
                 Req.Ok(r.version, r.id, r.chain, r.items)
@@ -157,21 +158,23 @@ fun WcBatchScreen(
         if (!canSend) return
         val pl = editor.plan ?: return
         runner.launch {
-            vm.annotateNext(site?.name ?: site?.url, batchNote(lines))
-            val hash = try {
-                session.sign { c -> SendTx.signAndSend(pl, c) }
-            } finally {
-                vm.annotateNext(null, null) // a canceled prompt must not label the next tx
+            val signed = session.sign { c -> SendTx.sign(pl, c) }
+            WcService.answer(item) {
+                vm.annotateNext(site?.name ?: site?.url, batchNote(lines))
+                val hash = try {
+                    SendTx.broadcast(pl, signed)
+                } finally {
+                    vm.annotateNext(null, null) // a failed send must not label the next tx
+                }
+                val bundleId = parsed.id.ifBlank {
+                    "0x" + ByteArray(32).also { SecureRandom().nextBytes(it) }
+                        .joinToString("") { "%02x".format(it) }
+                }
+                WcService.saveCall(req.topic, bundleId, parsed.chain.chainId, hash)
+                // EIP-5792 version 1 answers with the id alone, version 2 with an object
+                if (parsed.version.startsWith("1")) bundleId
+                else JSONObject().put("id", bundleId).toString()
             }
-            val bundleId = parsed.id.ifBlank {
-                "0x" + ByteArray(32).also { SecureRandom().nextBytes(it) }
-                    .joinToString("") { "%02x".format(it) }
-            }
-            WcService.saveCall(req.topic, bundleId, parsed.chain.chainId, hash)
-            // EIP-5792 version 1 answers with the id alone, version 2 with an object
-            val result = if (parsed.version.startsWith("1")) bundleId
-            else JSONObject().put("id", bundleId).toString()
-            WcService.respondResult(item, result)
             if (isActive) vm.refresh()
         }
     }
