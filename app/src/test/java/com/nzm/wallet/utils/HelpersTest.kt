@@ -1,6 +1,7 @@
 package com.nzm.wallet.utils
 
 import com.nzm.wallet.utils.Helpers.parseAmount
+import com.nzm.wallet.utils.Helpers.parseCallValue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -23,6 +24,19 @@ class HelpersTest {
             .forEach { s ->
                 assertThrows(s, IllegalArgumentException::class.java) { parseAmount(s, 6) }
             }
+    }
+
+    @Test
+    fun zeroIsNoValueForACallButNoAmountToSend() {
+        listOf("0", "0.0", "0,00", ".0", "0.", " 0 ").forEach { s ->
+            assertEquals(s, BigInteger.ZERO, parseCallValue(s, 18))
+            assertThrows(s, IllegalArgumentException::class.java) { parseAmount(s, 18) }
+        }
+        assertEquals(BigInteger.ZERO, parseCallValue("", 18))
+        assertEquals(BigInteger.valueOf(500_000), parseCallValue("0.5", 6))
+        listOf("1,000", "abc", "-0", "0x0").forEach { s ->
+            assertThrows(s, IllegalArgumentException::class.java) { parseCallValue(s, 18) }
+        }
     }
 
     @Test

@@ -491,6 +491,14 @@ fun SendScreen(
                                 null
                             }
                             val over = units != null && remaining != null && units > remaining
+                            val toError = when {
+                                target == null -> if (to.length >= 42 && to.startsWith("0x", true)) "Invalid address or checksum" else null
+                                target.equals(ZERO, true) -> "This is the zero address"
+                                target.equals(token?.address, true) -> "This is the token contract. Tokens would be lost."
+                                else -> null
+                            }
+                            val canAdd = canReview && !over && units != null && target != null && toError == null &&
+                                    (token != null || balance != null)
                             val shake = remember { Animatable(0f) }
                             LaunchedEffect(over) {
                                 if (over) for (x in listOf(-7f, 7f, -7f, 7f, 0f)) shake.animateTo(x, tween(50))
@@ -657,7 +665,7 @@ fun SendScreen(
                                             .sortedByDescending { it.createdAt }
                                             .map { it.recipient }
                                             .distinctBy { it.lowercase() }
-                                            .take(3)
+                                            .take(2)
                                     }
                                     if (to.isEmpty() && recents.isNotEmpty()) Row(
                                         Modifier
@@ -702,7 +710,7 @@ fun SendScreen(
                                             modifier = Modifier.padding(top = 4.dp)
                                         )
                                     }
-                                    ensError?.let {
+                                    (ensError ?: toError)?.let {
                                         Text(it, fontSize = 13.sp, color = Dim.Danger, modifier = Modifier.padding(top = 4.dp))
                                     }
                                 }
@@ -770,6 +778,8 @@ fun SendScreen(
                                 if (batchOk || inBatch) OutlineButton(
                                     "Add to batch",
                                     onClick = { addToBatch() },
+                                    tint = Tint.Blue,
+                                    enabled = canAdd,
                                     modifier = Modifier.weight(1f)
                                 )
                                 PrimaryButton(
@@ -787,7 +797,7 @@ fun SendScreen(
                                         }
                                     },
                                     enabled = if (inBatch) !busy else canReview && !over,
-                                    modifier = Modifier.weight(2f)
+                                    modifier = Modifier.weight(1.3f)
                                 )
                             }
                             Spacer(Modifier.height(16.dp))
@@ -842,6 +852,7 @@ fun SendScreen(
 
     if (saveDialog && target != null) {
         var name by remember { mutableStateOf("") }
+        var nameError by remember { mutableStateOf<String?>(null) }
         SheetDialog(
             "Save contact", { saveDialog = false },
             if (typedIsName) "Saves the address this name points to now, not the name itself." else null,
@@ -853,16 +864,16 @@ fun SendScreen(
                             name = name.trim(),
                             ens = to.trim().takeIf { Ens.looksLikeName(it) }
                         )
-                    )
-                    saveDialog = false
+                    ) { ok -> if (ok) saveDialog = false else nameError = NAME_TAKEN }
                 }, enabled = name.isNotBlank())
             }
         ) {
             TxMono(target)
             OutlinedTextField(
-                name, { name = it.take(32) }, label = { Text("Name") }, singleLine = true,
+                name, { name = it.take(32); nameError = null }, label = { Text("Name") }, singleLine = true,
                 shape = SHAPE, modifier = Modifier.fillMaxWidth()
             )
+            nameError?.let { Text(it, fontSize = 14.sp, color = Dim.Danger) }
         }
     }
 }
@@ -879,7 +890,7 @@ private fun ContactRow(c: Contact, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Letter(c.name, 40.dp, c.address)
+        AddressIcon(c.address, 40.dp)
         Column {
             Text(c.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Text(

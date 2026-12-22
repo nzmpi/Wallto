@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.paddingFromBaseline
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -110,8 +111,11 @@ fun AssetsScreen(
             }
         }
         item {
-            Row(Modifier.fillMaxWidth().padding(start = 6.dp, top = 32.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 6.dp, top = 30.dp)) {
                 Column(Modifier.weight(1f).graphicsLayer { alpha = dim }.blur(blur)) {
+                    // both baselines sit at a fixed distance from the top, so the symbol does not follow
+                    // the animated amount, whatever size that has
+                    val level = Modifier.paddingFromBaseline(top = 52.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AnimatedContent(
                             if (hide) mask else vm.amountText(vm.nativeBalance, chain.decimals),
@@ -119,11 +123,12 @@ fun AssetsScreen(
                                 (slideInVertically(tween(380, easing = FastOutSlowInEasing)) { it / 3 } + fadeIn(tween(300))) togetherWith
                                         (slideOutVertically(tween(260)) { -it / 3 } + fadeOut(tween(160)))
                             },
-                            modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
+                            modifier = Modifier.weight(1f, fill = false),
                             label = "balance"
                         ) { text ->
                             Text(
                                 text,
+                                modifier = level,
                                 fontSize = 56.sp,
                                 lineHeight = 60.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -132,14 +137,14 @@ fun AssetsScreen(
                                 autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(28.sp, 56.sp)
                             )
                         }
-                        Text(chain.symbol, fontSize = 20.sp, color = Dim.Mid, modifier = Modifier.alignByBaseline())
+                        Text(chain.symbol, fontSize = 20.sp, color = Dim.Mid, maxLines = 1, modifier = level)
                     }
                     val sub = vm.fiat(null, vm.nativeBalance)
                     Text(
                         if (sub == null) "" else if (hide) mask else sub,
                         fontSize = 17.sp,
                         color = Dim.Mid,
-                        modifier = Modifier.padding(top = 6.dp).height(24.dp)
+                        modifier = Modifier.padding(top = 5.dp).height(24.dp)
                     )
                 }
                 HideBalancesButton(hide) { vm.toggleHideBalances() }

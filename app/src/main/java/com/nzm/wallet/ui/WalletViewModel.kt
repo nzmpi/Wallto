@@ -259,8 +259,13 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
         resetBalances()
     }
 
-    fun saveContact(c: Contact) {
-        viewModelScope.launch { contactDao.upsert(c) }
+    /** The one way to save a contact. [onDone] gets false when another contact has this name. */
+    fun saveContact(c: Contact, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch { onDone(contactDao.save(c)) }
+    }
+
+    fun restoreContact(c: Contact) {
+        viewModelScope.launch { contactDao.restore(c) }
     }
 
     fun deleteContact(address: String) {

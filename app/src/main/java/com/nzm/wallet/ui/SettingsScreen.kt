@@ -213,11 +213,11 @@ private fun SettingsRoot(
     }
 }
 
-/** One wallet, chain, token or contact: tap to open, trash to remove when [onRemove] is set. */
+/** One wallet, chain, token or contact: tap to open, copy icon for [copy], trash to remove when [onRemove] is set. */
 @Composable
 private fun ItemRow(
     title: String, sub: String, removeLabel: String, onRemove: (() -> Unit)?, onClick: () -> Unit,
-    badge: String? = null, icon: @Composable () -> Unit
+    badge: String? = null, copy: String? = null, icon: @Composable () -> Unit
 ) = Row(
     Modifier
         .fillMaxWidth()
@@ -234,8 +234,11 @@ private fun ItemRow(
         Text(sub, fontSize = 13.sp, color = Dim.Mid, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     if (badge != null) Text(badge, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Tint.Green.fg)
-    if (onRemove != null) IconButton(onClick = onRemove) {
-        Icon(Ic.Trash, removeLabel, Modifier.size(22.dp), tint = Dim.Mid)
+    Row {
+        if (copy != null) CopyButton("address of $title", copy)
+        if (onRemove != null) IconButton(onClick = onRemove) {
+            Icon(Ic.Trash, removeLabel, Modifier.size(22.dp), tint = Dim.Mid)
+        }
     }
 }
 
@@ -258,7 +261,7 @@ private fun WalletsPage(vm: WalletViewModel, onBack: () -> Unit) {
                     w.name, if (w.address.isBlank()) "Unlock to show address" else shortAddress(w.address),
                     "Delete ${w.name}", { vm.deleteWalletRequest = w.id }, { renaming = w },
                     badge = if (w.id == vm.activeWalletId) "Active" else null
-                ) { Letter(w.name, 40.dp, w.address) }
+                ) { AddressIcon(w.address, 40.dp) }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -419,7 +422,7 @@ private fun KeyDialog(
         title, onClose, text,
         buttons = {
             SheetButtons(onClose, { onSave(value) }, enabled = value.isNotBlank(), extra = if (!isSet) null else {
-                { OutlineButton("Remove", { onSave(null) }, Modifier.weight(1f), danger = true) }
+                { OutlineButton("Remove", { onSave(null) }, Modifier.weight(1f), tint = Tint.Red) }
             })
         }
     ) {
@@ -485,8 +488,8 @@ private fun ContactsPage(vm: WalletViewModel, onBack: () -> Unit) {
             vm.contacts.forEach { c ->
                 ItemRow(
                     c.name, shortAddress(c.address) + (c.ens?.let { " · $it" } ?: ""),
-                    "Remove ${c.name}", { removing = c }, { editing = c }
-                ) { Letter(c.name, 40.dp, c.address) }
+                    "Remove ${c.name}", { removing = c }, { editing = c }, copy = c.address
+                ) { AddressIcon(c.address, 40.dp) }
             }
         }
         Spacer(Modifier.height(24.dp))
@@ -503,13 +506,15 @@ private fun ContactsPage(vm: WalletViewModel, onBack: () -> Unit) {
             confirmLabel = "Remove",
             onConfirm = {
                 vm.deleteContact(c.address)
-                vm.offerUndo("Removed ${c.name}") { vm.saveContact(c) }
+                vm.offerUndo("Removed ${c.name}") { vm.restoreContact(c) }
                 removing = null
             },
             onDismiss = { removing = null }
         )
     }
 }
+
+internal const val NAME_TAKEN = "Another contact has this name"
 
 @Composable
 private fun ContactEditDialog(vm: WalletViewModel, existing: Contact?, onClose: () -> Unit) {
@@ -524,9 +529,8 @@ private fun ContactEditDialog(vm: WalletViewModel, existing: Contact?, onClose: 
                 when {
                     name.isBlank() -> error = "Enter a name"
                     !Helpers.isValidAddress(address) -> error = "Invalid address or checksum"
-                    else -> {
-                        vm.saveContact(Contact(Keys.toChecksumAddress(address), name.trim(), existing?.ens))
-                        onClose()
+                    else -> vm.saveContact(Contact(Keys.toChecksumAddress(address), name.trim(), existing?.ens)) { ok ->
+                        if (ok) onClose() else error = NAME_TAKEN
                     }
                 }
             })

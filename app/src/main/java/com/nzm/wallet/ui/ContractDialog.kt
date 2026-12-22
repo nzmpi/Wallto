@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
@@ -17,12 +19,15 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,7 +57,7 @@ import com.nzm.wallet.ui.theme.Tint
 import com.nzm.wallet.utils.Constants.SHAPE
 import com.nzm.wallet.utils.Helpers.fmt
 import com.nzm.wallet.utils.Helpers.isValidAddress
-import com.nzm.wallet.utils.Helpers.parseAmount
+import com.nzm.wallet.utils.Helpers.parseCallValue
 import com.nzm.wallet.utils.Helpers.shortAddress
 import java.math.BigInteger
 import kotlin.coroutines.cancellation.CancellationException
@@ -71,29 +76,14 @@ private class Prepared(
 private suspend fun prepare(
     chain: Chain,
     addr: String,
-    sigText: String,
-    argsText: String
+    sig: FunctionSig,
+    values: List<Any>
 ): Prepared {
     require(isValidAddress(addr.trim())) { "Invalid contract address or checksum" }
     val to = Keys.toChecksumAddress(addr.trim())
-    val sig = AbiCodec.parseSignature(sigText)
-    val lines = if (sig.inputs.isEmpty()) emptyList()
-    else argsText.replace("\r", "").trimEnd('\n').split("\n")
-    require(lines.size == sig.inputs.size) {
-        "Expected ${sig.inputs.size} argument(s), one per line. Got ${lines.size}."
-    }
-    val values = sig.inputs.mapIndexed { i, t ->
-        try {
-            AbiCodec.parseValue(t, lines[i])
-        } catch (e: IllegalArgumentException) {
-            throw IllegalArgumentException("Argument ${i + 1} (${t.canonical}): ${e.message}")
-        }
-    }
     require(isContract(chain.rpcUrl, to)) { "No contract at this address on this chain" }
     return Prepared(to, sig, values, AbiCodec.encodeCall(sig, values))
 }
-
-private val SELECTOR = Regex("^0x[0-9a-fA-F]{8}$")
 
 /** Result of looking up a bare selector; null while it loads or when the text is not a selector. */
 internal class PickedSelector(val typed: Boolean, val found: Result<String?>?) {
@@ -104,7 +94,7 @@ internal class PickedSelector(val typed: Boolean, val found: Result<String?>?) {
 /** Looks up a selector like 0xa9059cbb; anything else is taken as a signature. */
 @Composable
 internal fun rememberSelector(text: String): PickedSelector {
-    val typed = SELECTOR.matches(text.trim())
+    val typed = AbiCodec.SELECTOR.matches(text.trim())
     val found by produceState<Result<String?>?>(null, text) {
         value = null
         if (!typed) return@produceState
@@ -125,11 +115,12 @@ internal fun SelectorNote(text: String, p: PickedSelector) {
     if (!p.typed) return
     val f = p.found
     val sig = f?.getOrNull()
+    val byTypes = "Add its argument types: ${text.trim()}(address,uint256)"
     Text(
         when {
             f == null -> "Looking up ${text.trim()}…"
-            f.isFailure -> "Lookup failed: ${f.exceptionOrNull()?.message}"
-            sig == null -> "Unknown selector. Type the full signature."
+            f.isFailure -> "Lookup failed: ${f.exceptionOrNull()?.message}. $byTypes"
+            sig == null -> "Unknown selector. $byTypes"
             else -> "Found $sig"
         },
         fontSize = 13.sp,
@@ -170,13 +161,14 @@ fun ContractDialog(
     var saveDialog by remember { mutableStateOf(false) }
     var askClose by remember { mutableStateOf(false) }
     var listOpen by remember { mutableStateOf(true) }
-    val focus = LocalFocusManager.current
+    var picks by remember { mutableIntStateOf(0) }
+    val argsView = remember { BringIntoViewRequester() }
+    val resultView = remember { BringIntoViewRequester() }
 
     val fns = remember(abi) { abi?.let { abiFunctions(it) } }
     val useAbi = !manual && fns != null
     val picked = rememberSelector(sigText)
     val effSig = if (useAbi) fn?.sigText ?: "" else picked.signature(sigText)
-    val effArgs = if (useAbi) argVals.joinToString("\n") else argsText
     val parsed = remember(effSig) {
         if (effSig.isBlank()) null else runCatching {
             AbiCodec.parseSignature(effSig)
@@ -184,7 +176,13 @@ fun ContractDialog(
     }
     val validAddr = isValidAddress(contract.trim())
     val savedNow = if (validAddr) SavedContracts.find(chain.chainId, contract) else null
-    val canGo = !busy && validAddr && effSig.isNotBlank()
+    val sig = parsed?.getOrNull()
+    val values = sig?.let { s ->
+        runCatching { AbiCodec.parseArgs(s, if (useAbi) argVals else argsText.replace("\r", "").split("\n")) }
+    }
+    val badValue = if (!write) null
+    else runCatching { parseCallValue(valueText, chain.decimals) }.exceptionOrNull()?.message
+    val canGo = !busy && validAddr && values?.isSuccess == true && badValue == null
 
     val p = editor.plan
     val h = hash
@@ -202,9 +200,23 @@ fun ContractDialog(
         }
     }
 
+    // after a frame, when the new card has its place on the page
+    LaunchedEffect(picks) {
+        if (picks > 0) {
+            withFrameNanos { }; argsView.bringIntoView()
+        }
+    }
+    LaunchedEffect(readResult) {
+        if (readResult != null) {
+            withFrameNanos { }; resultView.bringIntoView()
+        }
+    }
+
     fun act() = runner.launch {
         readResult = null
-        val pr = prepare(chain, contract, effSig, effArgs)
+        // read now: the field can change while the network answers
+        val value = if (write) parseCallValue(valueText, chain.decimals) else BigInteger.ZERO
+        val pr = prepare(chain, contract, sig ?: return@launch, values?.getOrNull() ?: return@launch)
         if (!write) {
             val raw = ethCall(chain.rpcUrl, from, pr.to, data = pr.data)
             readResult = if (pr.sig.outputs.isEmpty()) {
@@ -214,8 +226,6 @@ fun ContractDialog(
                     .mapIndexed { i, v -> "${i + 1}. ${pr.sig.outputs[i].canonical}: $v" }
             }
         } else {
-            val value =
-                if (valueText.isBlank()) BigInteger.ZERO else parseAmount(valueText, chain.decimals)
             val built = SendTx.plan(chain, from, pr.to, value, Numeric.toHexString(pr.data))
             prepared = pr
             editor.load(built)
@@ -224,7 +234,10 @@ fun ContractDialog(
 
     TxPage(
         onDismiss = { if (!busy && h == null) goBack() },
+        error = error,
+        step = if (h != null) 2 else if (p != null) 1 else 0,
         bottom = {
+            val focus = LocalFocusManager.current // the one of this window
             when {
                 h != null -> TxSentButtons(activity, chain, h) { onClose(true) }
                 p != null && prep != null -> {
@@ -249,7 +262,7 @@ fun ContractDialog(
                 else -> PrimaryButton(
                     if (busy) "Working…" else if (write) "Review" else "Call",
                     icon = if (write) Ic.Send else Ic.Play,
-                    onClick = { act() }, enabled = canGo
+                    onClick = { focus.clearFocus(); act() }, enabled = canGo
                 )
             }
         }
@@ -260,7 +273,7 @@ fun ContractDialog(
                 SentTicket(
                     chain, status, h, prep?.sig?.signature?.substringBefore('(') ?: "Contract call",
                     p?.value?.takeIf { it.signum() > 0 }?.let { "with ${fmt(it, chain)}" },
-                    rememberParty(vm, from), contractParty(vm, p?.to ?: contract, savedNow), "Contract"
+                    rememberParty(vm, from), contractParty(vm, chain, p?.to ?: contract), "Contract"
                 )
             }
 
@@ -273,7 +286,7 @@ fun ContractDialog(
                             "Calling", prep.sig.signature.substringBefore('('),
                             if (p.value.signum() > 0) "with ${fmt(p.value, chain, chain.decimals)}" else null
                         )
-                        Parties(rememberParty(vm, p.from), contractParty(vm, p.to, savedNow), "Contract")
+                        Parties(rememberParty(vm, p.from), contractParty(vm, chain, p.to), "Contract")
                         if (prep.values.isNotEmpty()) Column(
                             Modifier
                                 .padding(top = 14.dp)
@@ -313,9 +326,15 @@ fun ContractDialog(
 
             // ---------- input ----------
             else -> {
+                val focus = LocalFocusManager.current
                 FlowHeader("Contract call", chain) { goBack() }
                 Segmented(listOf("Read", "Write"), if (write) 1 else 0, if (write) Tint.Amber.fg else Dim.Accent) {
-                    write = it == 1; fn = null; listOpen = true; readResult = null
+                    if (!busy && write != (it == 1)) {
+                        write = it == 1
+                        fn = null; listOpen = true; filter = ""; argVals.clear()
+                        sigText = ""; argsText = ""; valueText = ""
+                        readResult = null; runner.error = null
+                    }
                 }
 
                 // contract
@@ -348,7 +367,7 @@ fun ContractDialog(
                                 argVals.clear()
                                 savedNow?.let { SavedContracts.setAbi(it.id, r.abi) }
                             }
-                        }, modifier = Modifier.weight(1f))
+                        }, modifier = Modifier.weight(1f), enabled = !busy)
                         if (savedNow == null) {
                             OutlineButton("Save", { saveDialog = true }, Modifier.weight(1f), icon = Ic.Plus, iconTint = Dim.Accent)
                         }
@@ -409,14 +428,17 @@ fun ContractDialog(
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(16.dp))
                                         .background(if (fn?.sigText == f.sigText) Dim.RaisedSelected else androidx.compose.ui.graphics.Color.Transparent)
-                                        .clickable {
+                                        .clickable(enabled = !busy) {
                                             fn = f
                                             filter = f.name
                                             listOpen = false
                                             focus.clearFocus()
                                             readResult = null
+                                            runner.error = null
+                                            valueText = ""
                                             argVals.clear()
                                             repeat(f.inputTypes.size) { argVals.add("") }
+                                            picks++
                                         }
                                         .padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
@@ -454,7 +476,7 @@ fun ContractDialog(
                         }) { Text("Enter signature by hand") }
                     }
                     fn?.let { f ->
-                        TxCard {
+                        TxCard(Modifier.bringIntoViewRequester(argsView)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(f.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                                 val k = if (f.readOnly) Tint.Green else Tint.Amber
@@ -474,13 +496,18 @@ fun ContractDialog(
                             )
                             f.inputTypes.forEachIndexed { i, t ->
                                 Spacer(Modifier.height(10.dp))
+                                val v = argVals.getOrElse(i) { "" }
+                                val bad = if (v.isEmpty()) null
+                                else runCatching { AbiCodec.parseValue(AbiCodec.parseType(t), v) }.exceptionOrNull()?.message
                                 OutlinedTextField(
-                                    argVals.getOrElse(i) { "" },
+                                    v,
                                     { v -> if (i < argVals.size) argVals[i] = v },
                                     label = {
                                         Text((f.inputNames.getOrNull(i)?.ifBlank { null }
                                             ?: "arg${i + 1}") + " ($t)")
                                     },
+                                    isError = bad != null,
+                                    supportingText = bad?.let { { Text(it) } },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = SHAPE
@@ -507,7 +534,7 @@ fun ContractDialog(
                                     .joinToString("  ")
                                 Text(
                                     // a typed selector already shows its signature above
-                                    (if (picked.typed) "" else "0x${Numeric.toHexStringNoPrefix(s.selector)}  ${s.signature}\n") +
+                                    (if (picked.typed || s.nameless) "" else "0x${Numeric.toHexStringNoPrefix(s.selector)}  ${s.signature}\n") +
                                             "Args: $args",
                                     fontSize = 12.sp,
                                     color = Dim.Mid,
@@ -523,11 +550,14 @@ fun ContractDialog(
                             }
                         }
                         Spacer(Modifier.height(10.dp))
+                        val badArgs = if (argsText.isBlank()) null else values?.exceptionOrNull()?.message
                         OutlinedTextField(
                             argsText,
                             { argsText = it },
                             label = { Text("Arguments, one per line") },
                             minLines = 2,
+                            isError = badArgs != null,
+                            supportingText = badArgs?.let { { Text(it) } },
                             modifier = Modifier.fillMaxWidth(),
                             shape = SHAPE
                         )
@@ -543,6 +573,8 @@ fun ContractDialog(
                             valueText,
                             { valueText = it },
                             label = { Text("Value (${chain.symbol}, optional)") },
+                            isError = badValue != null,
+                            supportingText = badValue?.let { { Text(it) } },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.fillMaxWidth(),
@@ -552,7 +584,7 @@ fun ContractDialog(
                 }
 
                 readResult?.let { r ->
-                    TxCard(color = Tint.Green.bg) {
+                    TxCard(Modifier.bringIntoViewRequester(resultView), Tint.Green.bg) {
                         Text("Result", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Tint.Green.fg)
                         Spacer(Modifier.height(6.dp))
                         r.forEach {
@@ -566,7 +598,6 @@ fun ContractDialog(
                 }
             }
         }
-        error?.let { Text(it, fontSize = 14.sp, color = Dim.Danger) }
         if (busy && p == null) Text("Working…", fontSize = 14.sp, color = Dim.Mid)
     }
 
@@ -595,7 +626,9 @@ fun ContractDialog(
 }
 
 @Composable
-private fun contractParty(vm: WalletViewModel, address: String, saved: SavedContract?): Party {
+private fun contractParty(vm: WalletViewModel, chain: Chain, address: String): Party {
+    // by the address of the plan: the form can change while the plan is built
+    val saved = SavedContracts.find(chain.chainId, address)
     val party = rememberParty(vm, address)
     return if (party.sub == null && saved != null) Party(
         saved.name,

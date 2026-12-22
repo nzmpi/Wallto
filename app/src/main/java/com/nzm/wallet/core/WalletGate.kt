@@ -52,6 +52,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,7 +83,7 @@ import com.nzm.wallet.storage.Vault
 import com.nzm.wallet.ui.AppSheet
 import com.nzm.wallet.ui.ConfirmDialog
 import com.nzm.wallet.ui.Ic
-import com.nzm.wallet.ui.Letter
+import com.nzm.wallet.ui.AddressIcon
 import com.nzm.wallet.ui.MainShell
 import com.nzm.wallet.ui.Notice
 import com.nzm.wallet.ui.OutlineButton
@@ -98,6 +99,8 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private const val SHELL = "shell"
 
 /** Disconnects every site whose session account is [address]. */
 private fun disconnectSessionsOf(address: String) {
@@ -122,6 +125,8 @@ fun WalletGate(activity: FragmentActivity, vault: Vault, vm: WalletViewModel) {
     var confirmReset by remember { mutableStateOf(false) }
     var autoTried by rememberSaveable { mutableStateOf(false) }
     var unlockTick by remember { mutableIntStateOf(0) }
+    // keeps the open tab and page while "Add wallet" is on screen, so Cancel returns there
+    val shell = rememberSaveableStateHolder()
 
     fun launchSafe(block: suspend () -> Unit) {
         scope.launch {
@@ -155,6 +160,7 @@ fun WalletGate(activity: FragmentActivity, vault: Vault, vm: WalletViewModel) {
 
     fun lock() {
         vm.clearSession()
+        shell.removeState(SHELL)
         backup = null
         revealed = null
         confirmWipe = false
@@ -175,6 +181,7 @@ fun WalletGate(activity: FragmentActivity, vault: Vault, vm: WalletViewModel) {
             hasWallet = true
             vm.addWallet(vault, id, WalletCore.addressOf(WalletCore.deriveCredentials(m)))
             vm.addWalletRequest = false
+            shell.removeState(SHELL)
             backup = m
         }
     }
@@ -214,6 +221,7 @@ fun WalletGate(activity: FragmentActivity, vault: Vault, vm: WalletViewModel) {
             hasWallet = true
             vm.addWallet(vault, id, importedAddress)
             vm.addWalletRequest = false
+            shell.removeState(SHELL)
             input = ""
             activity.getSystemService(ClipboardManager::class.java).clearPrimaryClip()
         }
@@ -300,23 +308,25 @@ fun WalletGate(activity: FragmentActivity, vault: Vault, vm: WalletViewModel) {
             )
         }
 
-        else -> MainShell(
-            activity = activity,
-            vault = vault,
-            vm = vm,
-            address = addr,
-            onReveal = {
-                launchSafe {
-                    val (type, bytes) = vault.load(activity)
-                    try {
-                        revealed = type to String(bytes)
-                    } finally {
-                        bytes.fill(0)
+        else -> shell.SaveableStateProvider(SHELL) {
+            MainShell(
+                activity = activity,
+                vault = vault,
+                vm = vm,
+                address = addr,
+                onReveal = {
+                    launchSafe {
+                        val (type, bytes) = vault.load(activity)
+                        try {
+                            revealed = type to String(bytes)
+                        } finally {
+                            bytes.fill(0)
+                        }
                     }
-                }
-            },
-            onWipe = { confirmWipe = true }
-        )
+                },
+                onWipe = { confirmWipe = true }
+            )
+        }
     }
 
     revealed?.let { (type, secret) ->
@@ -607,7 +617,7 @@ private fun RevealDialog(wallet: String, address: String, type: SecretType, secr
 
     AppSheet(onClose) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Letter(wallet, 40.dp, address)
+            AddressIcon(address, 40.dp)
             Column {
                 Text(wallet, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 Text(

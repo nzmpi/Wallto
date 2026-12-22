@@ -30,6 +30,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -132,7 +133,7 @@ fun PrimaryButton(
     color: Color = Dim.Accent
 ) = FilledButton(text, onClick, modifier, icon, enabled, color, Dim.OnAccent, Dim.OnAccent)
 
-/** Secondary button: a quiet filled one. */
+/** Secondary button: a quiet filled one, or a coloured one with [tint]. */
 @Composable
 fun OutlineButton(
     text: String,
@@ -140,10 +141,11 @@ fun OutlineButton(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     iconTint: Color = Dim.Ink,
-    danger: Boolean = false
+    tint: Tint? = null,
+    enabled: Boolean = true
 ) = FilledButton(
-    text, onClick, modifier, icon, true,
-    if (danger) Tint.Red.bg else LocalSecondary.current, if (danger) Tint.Red.fg else Dim.Ink, iconTint
+    text, onClick, modifier, icon, enabled,
+    tint?.bg ?: LocalSecondary.current, tint?.fg ?: Dim.Ink, iconTint
 )
 
 @Composable
@@ -170,7 +172,11 @@ private fun FilledButton(
             Icon(icon, null, Modifier.size(20.dp), tint = if (enabled) iconTint else Dim.Mid)
             Spacer(Modifier.width(10.dp))
         }
-        Text(text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        // shrinks to fit instead of cutting the label on narrow screens or with a large font
+        Text(
+            text, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            autoSize = TextAutoSize.StepBased(6.sp, 17.sp)
+        )
     }
 }
 
@@ -220,7 +226,7 @@ fun WalletChip(label: String, address: String, modifier: Modifier = Modifier, on
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Letter(label, 32.dp, address)
+        AddressIcon(address, 32.dp)
         Text(
             label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
@@ -608,7 +614,9 @@ class BusyRunner(private val scope: CoroutineScope) {
         private set
     var error by mutableStateOf<String?>(null)
 
+    /** Ignored while another job runs: the first to finish would clear [busy] for both. */
     fun launch(block: suspend () -> Unit) {
+        if (busy) return
         busy = true
         error = null
         scope.launch {

@@ -36,8 +36,18 @@ object WalletCore {
         }
     }
 
-    fun normalize(mnemonic: String): String =
-        mnemonic.trim().lowercase().split(Regex("\\s+")).joinToString(" ")
+    /**
+     * One space between words, without the numbers of a numbered list ("1. test 2) test 3 junk").
+     * Numbers that are not 1, 2, 3... with one word each stay in, so the phrase is invalid: its words
+     * may be in the wrong order, and the checksum does not always notice.
+     */
+    fun normalize(mnemonic: String): String {
+        val parts = mnemonic.lowercase().replace(LIST_NUMBER, " $1 ").trim().split(Regex("\\s+"))
+        val numbered = parts.size % 2 == 0 && parts.chunked(2).withIndex().all { (i, p) -> p[0].toIntOrNull() == i + 1 }
+        return (if (numbered) parts.filterIndexed { i, _ -> i % 2 == 1 } else parts).joinToString(" ")
+    }
+
+    private val LIST_NUMBER = Regex("(?<!\\S)(\\d+)[.):]*")
 
     /** Checks the word list and the checksum. Use this on import. */
     fun isValidMnemonic(mnemonic: String): Boolean =

@@ -54,6 +54,7 @@ import com.nzm.wallet.utils.Constants.ZERO
 import com.nzm.wallet.utils.Helpers.fmt
 import com.nzm.wallet.utils.Helpers.isValidAddress
 import com.nzm.wallet.utils.Helpers.parseAmount
+import com.nzm.wallet.utils.Helpers.parseCallValue
 import com.nzm.wallet.utils.Helpers.shortAddress
 import com.nzm.wallet.utils.Helpers.shortAmount
 import java.math.BigInteger
@@ -123,6 +124,7 @@ fun BatchDialog(
     val count = "${items.size} call${if (items.size == 1) "" else "s"}"
     TxPage(
         onDismiss = { if (!busy && h == null) goBack() },
+        error = error,
         bottom = {
             when {
                 h != null -> TxSentButtons(activity, chain, h) { onClose(true) }
@@ -196,7 +198,7 @@ fun BatchDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Letter(me.main, 40.dp, me.address)
+                    AddressIcon(me.address, 40.dp)
                     Column(Modifier.weight(1f)) {
                         Text(me.main, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         Text(
@@ -251,10 +253,12 @@ fun BatchDialog(
                     "If a call fails", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Dim.Mid,
                     modifier = Modifier.padding(start = 6.dp, top = 8.dp)
                 )
-                Segmented(listOf("Cancel all", "Keep going"), if (allOrNothing) 0 else 1) { allOrNothing = it == 0 }
+                Segmented(
+                    listOf("Cancel all", "Keep going"), if (allOrNothing) 0 else 1,
+                    if (allOrNothing) Dim.Accent else Tint.Amber.fg
+                ) { allOrNothing = it == 0 }
             }
         }
-        error?.let { Text(it, fontSize = 14.sp, color = Dim.Danger) }
     }
 
     if (adding) {
@@ -331,7 +335,7 @@ private fun AddCallDialog(
         return Keys.toChecksumAddress(t)
     }
 
-    fun build(): suspend () -> BatchItem = {
+    fun build(): BatchItem =
         when (kind) {
             Kind.Send -> {
                 val dest = addr(to, "recipient")
@@ -388,24 +392,8 @@ private fun AddCallDialog(
             Kind.Call -> {
                 val dest = addr(to, "contract")
                 val s = AbiCodec.parseSignature(picked.signature(sig))
-                val lines =
-                    if (s.inputs.isEmpty()) emptyList() else args.replace("\r", "").trimEnd('\n')
-                        .split("\n")
-                require(lines.size == s.inputs.size) { "Expected ${s.inputs.size} argument(s), one per line. Got ${lines.size}." }
-                val values = s.inputs.mapIndexed { i, t ->
-                    try {
-                        AbiCodec.parseValue(t, lines[i])
-                    } catch (e: IllegalArgumentException) {
-                        throw IllegalArgumentException("Argument ${i + 1} (${t.canonical}): ${e.message}")
-                    }
-                }
-                require(
-                    Rpc.isContract(
-                        chain.rpcUrl,
-                        dest
-                    )
-                ) { "No contract at this address on this chain" }
-                val v = if (value.isBlank()) BigInteger.ZERO else parseAmount(value, chain.decimals)
+                val values = AbiCodec.parseArgs(s, args.replace("\r", "").split("\n"))
+                val v = parseCallValue(value, chain.decimals)
                 BatchItem(
                     "Call " + s.signature.substringBefore('('),
                     dest,
@@ -416,14 +404,24 @@ private fun AddCallDialog(
                 )
             }
         }
+
+    val item = runCatching { build() }
+    // say what is wrong only when there is something to check
+    val filled = to.isNotBlank() && when (kind) {
+        Kind.Call -> picked.signature(sig).isNotBlank()
+        Kind.Approve -> unlimited || amount.isNotBlank()
+        else -> amount.isNotBlank()
     }
+    val hint = if (filled) item.exceptionOrNull()?.message else null
 
     fun add() {
         busy = true
         error = null
         scope.launch {
             try {
-                onAdd(build()())
+                val b = item.getOrThrow()
+                if (kind == Kind.Call) require(Rpc.isContract(chain.rpcUrl, b.to)) { "No contract at this address on this chain" }
+                onAdd(b)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -436,7 +434,7 @@ private fun AddCallDialog(
 
     SheetDialog(
         "Add call", onDismiss,
-        buttons = { SheetButtons(onDismiss, ::add, if (busy) "Checking…" else "Add", !busy) }
+        buttons = { SheetButtons(onDismiss, ::add, if (busy) "Checking…" else "Add", !busy && item.isSuccess) }
     ) {
         Segmented(Kind.entries.map { it.label }, kind.ordinal) { kind = Kind.entries[it]; error = null }
         if (kind == Kind.Token || kind == Kind.Approve) {
@@ -486,6 +484,6 @@ private fun AddCallDialog(
             field(args, "Arguments, one per line", lines = 2) { args = it }
             field(value, "Value (${chain.symbol}, optional)", number = true) { value = it }
         }
-        error?.let { Text(it, fontSize = 14.sp, color = Dim.Danger) }
+        (error ?: hint)?.let { Text(it, fontSize = 14.sp, color = Dim.Danger) }
     }
 }

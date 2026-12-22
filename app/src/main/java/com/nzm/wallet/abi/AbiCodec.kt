@@ -23,13 +23,18 @@ sealed class AbiType(val canonical: String, val isDynamic: Boolean) {
     class Arr(val elem: AbiType) : AbiType(elem.canonical + "[]", true)
 }
 
+/** [name] is a selector such as 0xa9059cbb when the real name is not known. */
 class FunctionSig(val name: String, val inputs: List<AbiType>, val outputs: List<AbiType>) {
+    val nameless: Boolean get() = name.startsWith("0x")
     val signature: String get() = "$name(${inputs.joinToString(",") { it.canonical }})"
     val selector: ByteArray
-        get() = Hash.sha3(signature.toByteArray(Charsets.UTF_8)).copyOfRange(0, 4)
+        get() = if (nameless) Numeric.hexStringToByteArray(name)
+        else Hash.sha3(signature.toByteArray(Charsets.UTF_8)).copyOfRange(0, 4)
 }
 
 object AbiCodec {
+    val SELECTOR = Regex("0x[0-9a-fA-F]{8}")
+
     // ---------- parsing ----------
     fun parseType(raw: String): AbiType {
         val t = raw.trim()
@@ -74,9 +79,11 @@ object AbiCodec {
         var s = text.trim()
         if (s.startsWith("function ")) s = s.removePrefix("function ").trim()
         val open = s.indexOf('(')
+        val hex = s.startsWith("0x", ignoreCase = true)
+        if (hex) require(SELECTOR.matches(s.substringBefore('(').trim())) { "A selector is 4 bytes: 0x and 8 hex digits" }
         require(open > 0) { "Use format: name(type,type) returns (type)" }
         val name = s.substring(0, open).trim()
-        require(Regex("[A-Za-z_][A-Za-z0-9_]*").matches(name)) { "Bad function name: $name" }
+        require(hex || Regex("[A-Za-z_][A-Za-z0-9_]*").matches(name)) { "Bad function name: $name" }
         val close = s.indexOf(')', open)
         require(close > open) { "Missing )" }
         val argsText = s.substring(open + 1, close)
@@ -150,6 +157,21 @@ object AbiCodec {
         is AbiType.Arr -> {
             val t = input.trim().removePrefix("[").removeSuffix("]").trim()
             if (t.isEmpty()) emptyList() else t.split(',').map { parseValue(type.elem, it) }
+        }
+    }
+
+    /** One value for each input of [sig]. Blank lines at the end of a text box do not count as arguments. */
+    fun parseArgs(sig: FunctionSig, lines: List<String>): List<Any> {
+        if (sig.inputs.isEmpty()) return emptyList()
+        var n = lines.size
+        while (n > sig.inputs.size && lines[n - 1].isEmpty()) n--
+        require(n == sig.inputs.size) { "Expected ${sig.inputs.size} argument(s), one per line. Got $n." }
+        return sig.inputs.mapIndexed { i, t ->
+            try {
+                parseValue(t, lines[i])
+            } catch (e: IllegalArgumentException) {
+                throw IllegalArgumentException("Argument ${i + 1} (${t.canonical}): ${e.message}")
+            }
         }
     }
 
@@ -287,7 +309,24 @@ object AbiCodec {
         is AbiType.Arr -> (v as List<*>).joinToString(", ", "[", "]") { display(type.elem, it!!) }
     }
 
+    private val RISKY = listOf(
+        "approve(address,uint256)", "increaseAllowance(address,uint256)", "setApprovalForAll(address,bool)"
+    ).map { parseSignature(it) }
+
     fun riskNotes(sig: FunctionSig, values: List<Any>): List<String> {
+        val notes = mutableListOf<String>()
+        if (sig.nameless) notes += "Unknown function. The wallet cannot tell what this call does."
+        // by selector, the part the contract reads: the name and types can be anything the user typed
+        val known = RISKY.firstOrNull { it.selector.contentEquals(sig.selector) } ?: return notes
+        return notes + try {
+            val read = decodeOutputs(known.inputs, encodeArgs(sig.inputs, values))
+            approvalNotes(known, known.inputs.mapIndexed { i, t -> parseValue(t, read[i]) })
+        } catch (_: IllegalArgumentException) {
+            listOf("This is ${known.signature}, but the arguments do not fit it.")
+        }
+    }
+
+    private fun approvalNotes(sig: FunctionSig, values: List<Any>): List<String> {
         val notes = mutableListOf<String>()
         when (sig.signature) {
             "approve(address,uint256)", "increaseAllowance(address,uint256)" -> {

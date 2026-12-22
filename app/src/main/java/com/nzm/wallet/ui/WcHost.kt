@@ -99,7 +99,7 @@ private fun ProposalDialog(vm: WalletViewModel, address: String, item: WcService
                         pathEffect = PathEffect.dashPathEffect(floatArrayOf(d, d), -2 * d * run)
                     )
                 }
-                Letter(me.main, 56.dp, me.address)
+                AddressIcon(me.address, 56.dp)
             }
         }
 

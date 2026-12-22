@@ -14,7 +14,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -67,30 +69,31 @@ fun ReviewHeader(title: String, onClose: () -> Unit) {
     }
 }
 
-/** Back, title and the network this page works on. */
+/** Back, title and the network this page works on. The network is a button only with [onChain]. */
 @Composable
-fun FlowHeader(title: String, chain: Chain?, onBack: () -> Unit) {
+fun FlowHeader(title: String, chain: Chain, onChain: (() -> Unit)? = null, onBack: () -> Unit) {
     Row(
         Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         RoundIcon(Ic.ChevronLeft, "Back", onBack)
-        Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
-        if (chain != null) Row(
-            Modifier
-                .height(40.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(Dim.Chip)
-                .padding(start = 8.dp, end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            ChainIcon(chain, 24.dp)
-            Text(
-                chain.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 110.dp)
-            )
+        // both shrink or scroll instead of being cut
+        Text(
+            title, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f),
+            autoSize = TextAutoSize.StepBased(6.sp, 20.sp)
+        )
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            if (onChain != null) ChainChip(chain, onChain)
+            else Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ChainIcon(chain, 24.dp)
+                Text(
+                    chain.name, fontSize = 15.sp, color = Dim.Mid, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -181,7 +184,7 @@ internal fun Parties(from: Party, to: Party, toLabel: String = "To") {
 @Composable
 private fun PartyCell(label: String, p: Party, align: Alignment.Horizontal, modifier: Modifier) {
     Column(modifier, horizontalAlignment = align) {
-        Letter(p.main, 36.dp, p.address)
+        AddressIcon(p.address, 36.dp)
         Text(label, fontSize = 13.sp, color = Dim.Mid, modifier = Modifier.padding(top = 6.dp))
         Text(p.main, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         p.sub?.let { Text(it, fontSize = 13.sp, color = Dim.Mid, maxLines = 1) }
@@ -284,9 +287,9 @@ fun Pill(text: String, tint: Tint) {
 
 // ---------- tap to copy ----------
 
-/** Tap anywhere on the row to copy [value]; the icon turns into a check for a moment. */
+/** Copies [value] when tapped; [content] gets the icon, which turns into a check for a moment. */
 @Composable
-private fun CopyRow(label: String, value: String, pad: Dp, content: @Composable RowScope.() -> Unit) {
+private fun Copying(label: String, value: String, content: @Composable (copy: () -> Unit, icon: @Composable () -> Unit) -> Unit) {
     val context = LocalContext.current
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) {
@@ -295,22 +298,11 @@ private fun CopyRow(label: String, value: String, pad: Dp, content: @Composable 
         }
     }
     val pop by animateFloatAsState(if (copied) 1f else 0f, spring(dampingRatio = 0.4f), label = "pop")
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClickLabel = "Copy $label") {
-                context.getSystemService(ClipboardManager::class.java)
-                    .setPrimaryClip(ClipData.newPlainText(label, value))
-                copied = true
-            }
-            .padding(horizontal = pad)
-            .heightIn(min = 40.dp)
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        content()
+    content({
+        context.getSystemService(ClipboardManager::class.java)
+            .setPrimaryClip(ClipData.newPlainText(label, value))
+        copied = true
+    }) {
         Icon(
             if (copied) Ic.Check else Ic.Copy, if (copied) "Copied" else "Copy $label",
             Modifier
@@ -318,6 +310,30 @@ private fun CopyRow(label: String, value: String, pad: Dp, content: @Composable 
                 .graphicsLayer { scaleX = 1f + 0.25f * pop; scaleY = 1f + 0.25f * pop },
             tint = if (copied) Tint.Green.fg else Dim.Mid
         )
+    }
+}
+
+@Composable
+fun CopyButton(label: String, value: String) = Copying(label, value) { copy, icon -> IconButton(copy) { icon() } }
+
+/** Tap anywhere on the row to copy [value]. */
+@Composable
+private fun CopyRow(
+    label: String, value: String, pad: Dp, content: @Composable RowScope.() -> Unit
+) = Copying(label, value) { copy, icon ->
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClickLabel = "Copy $label", onClick = copy)
+            .padding(horizontal = pad)
+            .heightIn(min = 40.dp)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        content()
+        icon()
     }
 }
 
@@ -343,7 +359,7 @@ fun CopyBlock(label: String, value: String, pad: Dp = 0.dp) = CopyRow(label, val
 /** Avatar, role and name, with the short address; copies the full one. */
 @Composable
 internal fun CopyParty(label: String, p: Party) = CopyRow("$label address", p.address, 0.dp) {
-    Letter(p.main, 36.dp, p.address)
+    AddressIcon(p.address, 36.dp)
     Column(Modifier.weight(1f)) {
         Text(label, fontSize = 13.sp, color = Dim.Mid)
         Text(p.main, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
