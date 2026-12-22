@@ -73,6 +73,7 @@ object AbiCodec {
     fun parseSignature(text: String): FunctionSig {
         var s = text.trim()
         if (s.startsWith("function ")) s = s.removePrefix("function ").trim()
+        require(!s.startsWith("0x", ignoreCase = true)) { "A selector is 4 bytes: 0x and 8 hex digits" }
         val open = s.indexOf('(')
         require(open > 0) { "Use format: name(type,type) returns (type)" }
         val name = s.substring(0, open).trim()
@@ -150,6 +151,21 @@ object AbiCodec {
         is AbiType.Arr -> {
             val t = input.trim().removePrefix("[").removeSuffix("]").trim()
             if (t.isEmpty()) emptyList() else t.split(',').map { parseValue(type.elem, it) }
+        }
+    }
+
+    /** One value for each input of [sig]. Blank lines at the end of a text box do not count as arguments. */
+    fun parseArgs(sig: FunctionSig, lines: List<String>): List<Any> {
+        if (sig.inputs.isEmpty()) return emptyList()
+        var n = lines.size
+        while (n > sig.inputs.size && lines[n - 1].isEmpty()) n--
+        require(n == sig.inputs.size) { "Expected ${sig.inputs.size} argument(s), one per line. Got $n." }
+        return sig.inputs.mapIndexed { i, t ->
+            try {
+                parseValue(t, lines[i])
+            } catch (e: IllegalArgumentException) {
+                throw IllegalArgumentException("Argument ${i + 1} (${t.canonical}): ${e.message}")
+            }
         }
     }
 

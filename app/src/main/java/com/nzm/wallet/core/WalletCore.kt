@@ -36,8 +36,11 @@ object WalletCore {
         }
     }
 
+    /** One space between words, without the numbers of a numbered list ("1. test 2) test 3 junk"). */
     fun normalize(mnemonic: String): String =
-        mnemonic.trim().lowercase().split(Regex("\\s+")).joinToString(" ")
+        mnemonic.lowercase().replace(LIST_NUMBER, " ").trim().split(Regex("\\s+")).joinToString(" ")
+
+    private val LIST_NUMBER = Regex("(?<!\\S)\\d+[.):]*")
 
     /** Checks the word list and the checksum. Use this on import. */
     fun isValidMnemonic(mnemonic: String): Boolean =

@@ -23,6 +23,22 @@ class AbiCodecTest {
         )
     }
 
+    @Test fun hexInputIsToldAboutSelectorsNotNames() {
+        fun error(s: String) = assertThrows(IllegalArgumentException::class.java) { AbiCodec.parseSignature(s) }.message!!
+        listOf("0x", "0x70a082", "0x70a0823100", "0xzzzzzzzz").forEach { assertTrue(it, "4 bytes" in error(it)) }
+        assertTrue("name(type,type)" in error("balanceOf"))
+    }
+
+    @Test fun argumentsFromATextBox() {
+        val sig = AbiCodec.parseSignature("f(uint256,string)")
+        assertEquals(listOf(BigInteger.ONE, "a"), AbiCodec.parseArgs(sig, listOf("1", "a", "")))
+        assertEquals(listOf(BigInteger.ONE, ""), AbiCodec.parseArgs(sig, listOf("1", ""))) // an empty string is a value
+        listOf(listOf(""), listOf("1"), listOf("", ""), listOf("1", "a", "b")).forEach {
+            assertThrows(it.toString(), IllegalArgumentException::class.java) { AbiCodec.parseArgs(sig, it) }
+        }
+        assertEquals(emptyList<Any>(), AbiCodec.parseArgs(AbiCodec.parseSignature("f()"), listOf("")))
+    }
+
     @Test fun bazVector() {
         val expected = "cdcd77c0" + "0".repeat(62) + "45" + "0".repeat(63) + "1"
         assertEquals(expected, call("baz(uint32,bool)", "69", "true"))

@@ -140,6 +140,20 @@ data class Contact(
     val ens: String? = null          // only a note, never used for sending
 )
 
+/**
+ * True when [c] may be saved: no other contact has its name, in any letter case. A contact keeps the
+ * name it already has, so an old duplicate can still be saved as it is.
+ */
+fun List<Contact>.nameFree(c: Contact): Boolean {
+    val n = c.name.trim()
+    return none { it.name.trim().equals(n, true) && !it.address.equals(c.address, true) } ||
+            any { it.address.equals(c.address, true) && it.name == c.name }
+}
+
+/** [c], with a number after its name when that name was taken in the meantime. */
+fun List<Contact>.withFreeName(c: Contact): Contact =
+    if (nameFree(c)) c else generateSequence(2) { it + 1 }.map { c.copy(name = "${c.name} $it") }.first(::nameFree)
+
 @Dao
 interface ContactDao {
     @Query("SELECT * FROM contacts ORDER BY name COLLATE NOCASE")
@@ -147,6 +161,16 @@ interface ContactDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(contact: Contact)
+
+    @Query("SELECT * FROM contacts")
+    suspend fun all(): List<Contact>
+
+    /** False, with nothing saved, when another contact has this name. */
+    @Transaction
+    suspend fun save(contact: Contact): Boolean = all().nameFree(contact).also { if (it) upsert(contact) }
+
+    @Transaction
+    suspend fun restore(contact: Contact) = upsert(all().withFreeName(contact))
 
     @Query("DELETE FROM contacts WHERE address = :address")
     suspend fun delete(address: String)

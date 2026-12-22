@@ -14,6 +14,21 @@ class WalletCoreTest {
     }
 
     @Test
+    fun acceptsNumberedPhrases() {
+        val words = testMnemonic.split(" ")
+        fun numbered(sep: String, mark: String) = words.withIndex().joinToString(sep) { (i, w) -> "${i + 1}$mark$w" }
+        listOf(
+            numbered(" ", ". "), numbered("\n", ") "), numbered("   ", " "), numbered("\r\n", "."),
+            "  " + testMnemonic.uppercase().replace(" ", " \n ")
+        ).forEach {
+            assertEquals(testMnemonic, WalletCore.normalize(it))
+            assertTrue(WalletCore.isValidMnemonic(it))
+        }
+        // only numbers in front of a word are list numbers
+        assertFalse(WalletCore.isValidMnemonic(testMnemonic.replace("junk", "junk1")))
+    }
+
+    @Test
     fun secondAccountDiffers() {
         val a0 = WalletCore.addressOf(WalletCore.deriveCredentials(testMnemonic, 0))
         val a1 = WalletCore.addressOf(WalletCore.deriveCredentials(testMnemonic, 1))
