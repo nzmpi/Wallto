@@ -85,8 +85,6 @@ private suspend fun prepare(
     return Prepared(to, sig, values, AbiCodec.encodeCall(sig, values))
 }
 
-private val SELECTOR = Regex("^0x[0-9a-fA-F]{8}$")
-
 /** Result of looking up a bare selector; null while it loads or when the text is not a selector. */
 internal class PickedSelector(val typed: Boolean, val found: Result<String?>?) {
     /** The function signature to use for [text]: the one found for a selector, else the text itself. */
@@ -96,7 +94,7 @@ internal class PickedSelector(val typed: Boolean, val found: Result<String?>?) {
 /** Looks up a selector like 0xa9059cbb; anything else is taken as a signature. */
 @Composable
 internal fun rememberSelector(text: String): PickedSelector {
-    val typed = SELECTOR.matches(text.trim())
+    val typed = AbiCodec.SELECTOR.matches(text.trim())
     val found by produceState<Result<String?>?>(null, text) {
         value = null
         if (!typed) return@produceState
@@ -117,11 +115,12 @@ internal fun SelectorNote(text: String, p: PickedSelector) {
     if (!p.typed) return
     val f = p.found
     val sig = f?.getOrNull()
+    val byTypes = "Add its argument types: ${text.trim()}(address,uint256)"
     Text(
         when {
             f == null -> "Looking up ${text.trim()}…"
-            f.isFailure -> "Lookup failed: ${f.exceptionOrNull()?.message}"
-            sig == null -> "Unknown selector. Type the full signature."
+            f.isFailure -> "Lookup failed: ${f.exceptionOrNull()?.message}. $byTypes"
+            sig == null -> "Unknown selector. $byTypes"
             else -> "Found $sig"
         },
         fontSize = 13.sp,
@@ -535,7 +534,7 @@ fun ContractDialog(
                                     .joinToString("  ")
                                 Text(
                                     // a typed selector already shows its signature above
-                                    (if (picked.typed) "" else "0x${Numeric.toHexStringNoPrefix(s.selector)}  ${s.signature}\n") +
+                                    (if (picked.typed || s.nameless) "" else "0x${Numeric.toHexStringNoPrefix(s.selector)}  ${s.signature}\n") +
                                             "Args: $args",
                                     fontSize = 12.sp,
                                     color = Dim.Mid,

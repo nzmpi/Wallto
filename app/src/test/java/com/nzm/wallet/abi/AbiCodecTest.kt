@@ -96,4 +96,33 @@ class AbiCodecTest {
         val notes = AbiCodec.riskNotes(sig, listOf("0x70997970C51812dc3A010C7d01b50e0d17dc79C8", max))
         assertTrue(notes.any { it.contains("UNLIMITED") })
     }
+
+    @Test fun selectorWithTypes() {
+        assertEquals(call("baz(uint32,bool)", "69", "true"), call("0xCDCD77C0 (uint32 x, bool)", "69", "true"))
+        assertEquals("12345678", call("0x12345678()"))
+        assertEquals("uint256", AbiCodec.parseSignature("0x70a08231(address) returns (uint256)").outputs[0].canonical)
+        listOf("0x1234567(address)", "0x123456789(address)", "0x1234567g(address)", "0x(address)").forEach {
+            val e = assertThrows(it, IllegalArgumentException::class.java) { AbiCodec.parseSignature(it) }
+            assertTrue(it, "4 bytes" in e.message!!)
+        }
+    }
+
+    @Test fun approvalWarnsWhateverTheTypedTypes() {
+        fun notes(sigText: String, vararg args: String): String {
+            val sig = AbiCodec.parseSignature(sigText)
+            return AbiCodec.riskNotes(sig, AbiCodec.parseArgs(sig, args.toList())).joinToString("\n")
+        }
+        val who = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
+        val padded = "0x" + "0".repeat(24) + who.drop(2)
+        val max = "0x" + "f".repeat(64)
+        listOf(
+            notes("0x095ea7b3(address,uint256)", who, max),
+            notes("0x095ea7b3(bytes32,bytes32)", padded, max),
+            notes("0x095EA7B3(uint256,uint256)", padded, max)
+        ).forEach { assertTrue(it, "Unknown function" in it && "UNLIMITED" in it && who in it) }
+        assertTrue("control of ALL" in notes("0xa22cb465(address,bool)", who, "true"))
+        assertTrue("do not fit" in notes("0x095ea7b3(address)", who))
+        assertTrue("Unknown function" in notes("0x12345678(address)", who))
+        assertEquals("", notes("transfer(address,uint256)", who, "1"))
+    }
 }
