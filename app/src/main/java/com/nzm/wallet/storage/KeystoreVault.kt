@@ -5,6 +5,7 @@ import android.security.keystore.StrongBoxUnavailableException
 import com.nzm.wallet.utils.Constants.PROVIDER
 import com.nzm.wallet.utils.Constants.TRANSFORM
 import com.nzm.wallet.utils.Helpers.generateSecretKey
+import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.security.UnrecoverableKeyException
 import javax.crypto.Cipher
@@ -45,11 +46,16 @@ object KeystoreVault {
         if (!first) return cipher(existingKey())
         return try {
             cipher(getOrCreateKey())
-        } catch (_: KeyPermanentlyInvalidatedException) {
+        } catch (e: GeneralSecurityException) {
+            if (!isDeadKey(e)) throw e
             deleteKey() // left from a canceled setup and dead since the screen lock changed: protects nothing
             cipher(getOrCreateKey())
         }
     }
+
+    /** Android reports a dead key from init, or from getKey without a cause. With a cause it is a read error that may pass. */
+    internal fun isDeadKey(e: GeneralSecurityException) =
+        e is KeyPermanentlyInvalidatedException || (e is UnrecoverableKeyException && e.cause == null)
 
     fun decryptCipher(iv: ByteArray): Cipher =
         Cipher.getInstance(TRANSFORM).apply {
