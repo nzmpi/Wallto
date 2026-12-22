@@ -78,10 +78,10 @@ fun FlowHeader(title: String, chain: Chain, onChain: (() -> Unit)? = null, onBac
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         RoundIcon(Ic.ChevronLeft, "Back", onBack)
-        // the title shrinks instead of being cut; the network name gives way first
+        // both shrink or scroll instead of being cut
         Text(
-            title, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1.2f),
-            autoSize = TextAutoSize.StepBased(9.sp, 20.sp)
+            title, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f),
+            autoSize = TextAutoSize.StepBased(6.sp, 20.sp)
         )
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
             if (onChain != null) ChainChip(chain, onChain)

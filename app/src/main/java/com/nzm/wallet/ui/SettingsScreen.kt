@@ -422,7 +422,7 @@ private fun KeyDialog(
         title, onClose, text,
         buttons = {
             SheetButtons(onClose, { onSave(value) }, enabled = value.isNotBlank(), extra = if (!isSet) null else {
-                { OutlineButton("Remove", { onSave(null) }, Modifier.weight(1f), danger = true) }
+                { OutlineButton("Remove", { onSave(null) }, Modifier.weight(1f), tint = Tint.Red) }
             })
         }
     ) {

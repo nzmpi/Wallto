@@ -778,6 +778,7 @@ fun SendScreen(
                                 if (batchOk || inBatch) OutlineButton(
                                     "Add to batch",
                                     onClick = { addToBatch() },
+                                    tint = Tint.Blue,
                                     enabled = canAdd,
                                     modifier = Modifier.weight(1f)
                                 )

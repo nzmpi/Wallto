@@ -133,7 +133,7 @@ fun PrimaryButton(
     color: Color = Dim.Accent
 ) = FilledButton(text, onClick, modifier, icon, enabled, color, Dim.OnAccent, Dim.OnAccent)
 
-/** Secondary button: a quiet filled one. */
+/** Secondary button: a quiet filled one, or a coloured one with [tint]. */
 @Composable
 fun OutlineButton(
     text: String,
@@ -141,11 +141,11 @@ fun OutlineButton(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     iconTint: Color = Dim.Ink,
-    danger: Boolean = false,
+    tint: Tint? = null,
     enabled: Boolean = true
 ) = FilledButton(
     text, onClick, modifier, icon, enabled,
-    if (danger) Tint.Red.bg else LocalSecondary.current, if (danger) Tint.Red.fg else Dim.Ink, iconTint
+    tint?.bg ?: LocalSecondary.current, tint?.fg ?: Dim.Ink, iconTint
 )
 
 @Composable
@@ -175,7 +175,7 @@ private fun FilledButton(
         // shrinks to fit instead of cutting the label on narrow screens or with a large font
         Text(
             text, fontWeight = FontWeight.SemiBold, maxLines = 1,
-            autoSize = TextAutoSize.StepBased(8.sp, 17.sp)
+            autoSize = TextAutoSize.StepBased(6.sp, 17.sp)
         )
     }
 }

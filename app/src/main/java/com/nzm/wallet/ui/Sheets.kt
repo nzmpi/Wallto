@@ -1,5 +1,6 @@
 package com.nzm.wallet.ui
 
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -35,7 +36,7 @@ fun Modifier.blurUnderSheet(): Modifier {
     val r by animateDpAsState(
         if (openSheets > 0) 10.dp else 0.dp,
         // clears while the sheet slides out, or at once when a button removed it without a slide
-        if (openSheets > 0) tween(250) else if (closingSheets > 0) tween(100) else snap(), label = "sheetBlur"
+        if (openSheets > 0) tween(250) else if (closingSheets > 0) tween(80, easing = LinearOutSlowInEasing) else snap(), label = "sheetBlur"
     )
     return if (r > 0.dp) blur(r) else this
 }

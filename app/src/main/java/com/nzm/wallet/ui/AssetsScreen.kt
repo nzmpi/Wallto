@@ -19,11 +19,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.paddingFromBaseline
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,7 +41,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
@@ -112,14 +111,11 @@ fun AssetsScreen(
             }
         }
         item {
-            Row(Modifier.fillMaxWidth().padding(start = 6.dp, top = 32.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 6.dp, top = 30.dp)) {
                 Column(Modifier.weight(1f).graphicsLayer { alpha = dim }.blur(blur)) {
-                    // one line height for both texts puts their baselines level at any size,
-                    // so the symbol does not follow the animated amount
-                    val line = LocalTextStyle.current.copy(
-                        lineHeight = 60.sp,
-                        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Proportional, LineHeightStyle.Trim.None)
-                    )
+                    // both baselines sit at a fixed distance from the top, so the symbol does not follow
+                    // the animated amount, whatever size that has
+                    val level = Modifier.paddingFromBaseline(top = 52.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AnimatedContent(
                             if (hide) mask else vm.amountText(vm.nativeBalance, chain.decimals),
@@ -132,22 +128,23 @@ fun AssetsScreen(
                         ) { text ->
                             Text(
                                 text,
-                                style = line,
+                                modifier = level,
                                 fontSize = 56.sp,
+                                lineHeight = 60.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 letterSpacing = (-2).sp,
                                 maxLines = 1,
                                 autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(28.sp, 56.sp)
                             )
                         }
-                        Text(chain.symbol, style = line, fontSize = 20.sp, color = Dim.Mid, maxLines = 1)
+                        Text(chain.symbol, fontSize = 20.sp, color = Dim.Mid, maxLines = 1, modifier = level)
                     }
                     val sub = vm.fiat(null, vm.nativeBalance)
                     Text(
                         if (sub == null) "" else if (hide) mask else sub,
                         fontSize = 17.sp,
                         color = Dim.Mid,
-                        modifier = Modifier.padding(top = 6.dp).height(24.dp)
+                        modifier = Modifier.padding(top = 5.dp).height(24.dp)
                     )
                 }
                 HideBalancesButton(hide) { vm.toggleHideBalances() }
