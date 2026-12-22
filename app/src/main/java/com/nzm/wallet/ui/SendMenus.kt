@@ -12,7 +12,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -50,7 +49,6 @@ import com.nzm.wallet.dbs.Chain
 import com.nzm.wallet.storage.AssetIcon
 import com.nzm.wallet.storage.ChainIcon
 import com.nzm.wallet.ui.theme.Dim
-import com.nzm.wallet.ui.theme.Tint
 import com.nzm.wallet.utils.Helpers.shortAddress
 
 
@@ -291,7 +289,7 @@ fun BoxScope.WalletMenu(
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Letter(name, 34.dp, address)
+                AddressIcon(address, 34.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -302,27 +300,5 @@ fun BoxScope.WalletMenu(
         }
         MenuLine()
         MenuAction("Add wallet", Ic.Plus, onAdd)
-    }
-}
-
-private val AvatarTints = Tint.entries - Tint.Red
-
-/** Round avatar. The colour comes from [seed] (an address when there is one), so it is the same on every screen. */
-@Composable
-fun Letter(text: String, size: Dp, seed: String = text) {
-    val t = AvatarTints[(seed.lowercase().hashCode() and 0x7fffffff) % AvatarTints.size]
-    Box(
-        Modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(t.fg),
-        contentAlignment = Alignment.Center
-    ) {
-        // a bare address has no meaningful first letter
-        if (text.startsWith("0x")) Icon(Ic.User, null, Modifier.size(size * 0.55f), tint = Dim.OnAccent)
-        else Text(
-            text.take(1).uppercase(),
-            fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.Bold, color = Dim.OnAccent
-        )
     }
 }

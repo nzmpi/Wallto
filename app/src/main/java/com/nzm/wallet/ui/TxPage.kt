@@ -26,8 +26,13 @@ import com.nzm.wallet.ui.theme.Dim
 internal fun TxPage(
     onDismiss: () -> Unit,
     bottom: @Composable RowScope.() -> Unit,
+    error: String? = null, // shown above the buttons, so it is in view wherever the page is scrolled
+    step: Int = 0, // a later step starts at the top of the page
+    overlay: @Composable BoxScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val scroll = rememberScrollState()
+    LaunchedEffect(step) { if (step > 0) scroll.scrollTo(0) }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -48,11 +53,18 @@ internal fun TxPage(
                 Column(
                     Modifier
                         .weight(1f)
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(scroll)
                         .padding(horizontal = 16.dp)
                         .padding(top = 12.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     content = content
+                )
+                if (error != null) Text(
+                    error, fontSize = 14.sp, color = Dim.Danger,
+                    modifier = Modifier
+                        .padding(start = 20.dp, end = 20.dp, top = 8.dp)
+                        .heightIn(max = 120.dp)
+                        .verticalScroll(rememberScrollState())
                 )
                 Row(
                     Modifier
@@ -62,6 +74,7 @@ internal fun TxPage(
                     content = bottom
                 )
             }
+            Box(Modifier.fillMaxSize(), content = overlay)
         }
     }
 }

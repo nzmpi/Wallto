@@ -50,14 +50,16 @@ fun DelegationDialog(
     from: String,
     onClose: (changed: Boolean) -> Unit
 ) {
-    var current by remember { mutableStateOf<String?>(null) }
-    var batches by remember { mutableStateOf(false) }
-    var pick by remember { mutableStateOf<String?>(null) }
-    var custom by remember { mutableStateOf(false) }               // "Another contract" is picked
-    var typed by remember { mutableStateOf("") }
+    var chainMenu by remember { mutableStateOf(false) }
+    // what is read or picked belongs to one chain
+    var current by remember(chain.chainId) { mutableStateOf<String?>(null) }
+    var batches by remember(chain.chainId) { mutableStateOf(false) }
+    var pick by remember(chain.chainId) { mutableStateOf<String?>(null) }
+    var custom by remember(chain.chainId) { mutableStateOf(false) }               // "Another contract" is picked
+    var typed by remember(chain.chainId) { mutableStateOf("") }
     var askClose by remember { mutableStateOf(false) }
-    var loaded by remember { mutableStateOf(false) }
-    var loadError by remember { mutableStateOf<String?>(null) }
+    var loaded by remember(chain.chainId) { mutableStateOf(false) }
+    var loadError by remember(chain.chainId) { mutableStateOf<String?>(null) }
     var target by remember { mutableStateOf<String?>(null) }       // delegate address, ZERO = revoke
     val editor = rememberPlanEditor()
     var understood by remember { mutableStateOf(false) }
@@ -128,6 +130,14 @@ fun DelegationDialog(
 
     TxPage(
         onDismiss = { if (!busy && h == null) goBack() },
+        error = error,
+        overlay = {
+            SendChainMenu(vm, chainMenu, { chainMenu = false }, {
+                vm.selectChain(it)
+                runner.error = null
+                chainMenu = false
+            })
+        },
         bottom = {
             when {
                 h != null -> TxSentButtons(activity, chain, h) { onClose(changed) }
@@ -214,7 +224,7 @@ fun DelegationDialog(
 
             // ---------- overview ----------
             else -> {
-                FlowHeader("Smart account", chain) { goBack() }
+                FlowHeader("Smart account", chain, { if (!busy) chainMenu = true }) { goBack() }
                 Column(
                     Modifier
                         .fillMaxWidth()
@@ -275,7 +285,6 @@ fun DelegationDialog(
                 }
             }
         }
-        error?.let { WarnCard(it) }
     }
 
     PlanEditorDialogs(editor)

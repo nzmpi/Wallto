@@ -1,6 +1,7 @@
 package com.nzm.wallet.ui
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -10,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.*
@@ -25,11 +27,16 @@ import androidx.compose.ui.window.SecureFlagPolicy
 import com.nzm.wallet.ui.theme.Dim
 
 private var openSheets by mutableIntStateOf(0)
+private var closingSheets by mutableIntStateOf(0)
 
 /** Blurs a full-screen page while a sheet is open over it. Does nothing below Android 12. */
 @Composable
 fun Modifier.blurUnderSheet(): Modifier {
-    val r by animateDpAsState(if (openSheets > 0) 10.dp else 0.dp, tween(250), label = "sheetBlur")
+    val r by animateDpAsState(
+        if (openSheets > 0) 10.dp else 0.dp,
+        // clears while the sheet slides out, or at once when a button removed it without a slide
+        if (openSheets > 0) tween(250) else if (closingSheets > 0) tween(100) else snap(), label = "sheetBlur"
+    )
     return if (r > 0.dp) blur(r) else this
 }
 
@@ -44,13 +51,18 @@ fun AppSheet(
     bottom: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    DisposableEffect(Unit) {
-        openSheets++
-        onDispose { openSheets-- }
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // hidden is also the state before the first frame, so closing means: was shown, now on its way out
+    var shown by remember { mutableStateOf(false) }
+    if (sheet.targetValue != SheetValue.Hidden) shown = true
+    val closing = shown && sheet.targetValue == SheetValue.Hidden
+    DisposableEffect(closing) {
+        if (closing) closingSheets++ else openSheets++
+        onDispose { if (closing) closingSheets-- else openSheets-- }
     }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = sheet,
         containerColor = Color.Transparent,
         contentColor = Dim.Ink,
         scrimColor = Dim.Scrim,

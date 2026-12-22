@@ -45,7 +45,7 @@ import com.nzm.wallet.ui.theme.Tint
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 
-/** Receive sheet: wallet name, QR with the wallet's letter in the middle, grouped address, Copy. */
+/** Receive sheet: wallet name, QR with the wallet's icon in the middle, grouped address, Copy. */
 @Composable
 fun QrDialog(name: String, address: String, onDismiss: () -> Unit) {
     val qr = remember(address) { qrBitmap(address) }
@@ -77,7 +77,7 @@ fun QrDialog(name: String, address: String, onDismiss: () -> Unit) {
                         .background(QR_LIGHT)
                         .padding(5.dp),
                     contentAlignment = Alignment.Center
-                ) { Letter(name, 42.dp, address) }
+                ) { AddressIcon(address, 42.dp) }
             }
             // 0x, then groups of 4; the ends are coloured so they are easy to compare
             val parts = listOf("0x") + address.removePrefix("0x").chunked(4)
@@ -121,7 +121,7 @@ fun QrDialog(name: String, address: String, onDismiss: () -> Unit) {
 private val QR_LIGHT = Color(0xFFF4F5F8)
 
 private fun qrBitmap(text: String): ImageBitmap {
-    // high error correction: the letter badge covers the middle
+    // high error correction: the icon covers the middle
     val m = QRCodeWriter().encode(
         text, BarcodeFormat.QR_CODE, 0, 0,
         mapOf(EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.H, EncodeHintType.MARGIN to 0)

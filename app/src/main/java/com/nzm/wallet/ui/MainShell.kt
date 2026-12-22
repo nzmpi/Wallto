@@ -1,5 +1,6 @@
 package com.nzm.wallet.ui
 
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -73,6 +74,7 @@ fun MainShell(
 ) {
     var tab by rememberSaveable { mutableStateOf(HomeTab.Assets) }
     var settingsPage by rememberSaveable { mutableStateOf(SettingsPage.Root) }
+    var leftSettingsAt by rememberSaveable { mutableLongStateOf(0L) }
     var chainMenuOpen by remember { mutableStateOf(false) }
     var walletMenuOpen by remember { mutableStateOf(false) }
     var sendReq by remember { mutableStateOf<SendRequest?>(null) }
@@ -116,6 +118,11 @@ fun MainShell(
     }
 
     fun goTab(t: HomeTab) {
+        val now = SystemClock.elapsedRealtime()
+        if (t == HomeTab.Settings) {
+            // an open settings page only survives a short misclick on another tab
+            if (tab == HomeTab.Settings || now - leftSettingsAt > 3_000) settingsPage = SettingsPage.Root
+        } else if (tab == HomeTab.Settings) leftSettingsAt = now
         tab = t; chainMenuOpen = false; walletMenuOpen = false; navHidden = false; chainsFrom = null
     }
     BackHandler(
@@ -342,7 +349,11 @@ private fun NavIsland(selected: HomeTab, hidden: Boolean, modifier: Modifier, on
                         Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .selectable(selected = active, role = Role.Tab, onClick = { onSelect(t) }),
+                            // no ripple: the colour and the bar already show the tap
+                            .selectable(
+                                selected = active, interactionSource = null, indication = null,
+                                role = Role.Tab, onClick = { onSelect(t) }
+                            ),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {

@@ -30,6 +30,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -140,9 +141,10 @@ fun OutlineButton(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     iconTint: Color = Dim.Ink,
-    danger: Boolean = false
+    danger: Boolean = false,
+    enabled: Boolean = true
 ) = FilledButton(
-    text, onClick, modifier, icon, true,
+    text, onClick, modifier, icon, enabled,
     if (danger) Tint.Red.bg else LocalSecondary.current, if (danger) Tint.Red.fg else Dim.Ink, iconTint
 )
 
@@ -170,7 +172,11 @@ private fun FilledButton(
             Icon(icon, null, Modifier.size(20.dp), tint = if (enabled) iconTint else Dim.Mid)
             Spacer(Modifier.width(10.dp))
         }
-        Text(text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        // shrinks to fit instead of cutting the label on narrow screens or with a large font
+        Text(
+            text, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            autoSize = TextAutoSize.StepBased(8.sp, 17.sp)
+        )
     }
 }
 
@@ -207,7 +213,7 @@ fun WalletViewModel.walletLabel(address: String): String {
 }
 
 @Composable
-fun WalletChip(label: String, address: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun WalletChip(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var bounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     Row(
         modifier
@@ -216,11 +222,10 @@ fun WalletChip(label: String, address: String, modifier: Modifier = Modifier, on
             .clip(RoundedCornerShape(24.dp))
             .background(Dim.Chip)
             .clickable(role = Role.Button) { MenuAnchor.wallet = bounds; onClick() }
-            .padding(start = 8.dp, end = 10.dp),
+            .padding(start = 16.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Letter(label, 32.dp, address)
         Text(
             label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
