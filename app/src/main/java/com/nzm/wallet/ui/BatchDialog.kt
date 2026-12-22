@@ -63,6 +63,9 @@ import kotlinx.coroutines.launch
 import org.web3j.crypto.Keys
 import org.web3j.utils.Numeric
 
+/** What the plan on the review page was built from: the list and the switch can change while it is built. */
+private class Reviewed(val items: List<BatchItem>, val allOrNothing: Boolean)
+
 private val NO_DATA = ByteArray(0)
 
 @Composable
@@ -81,6 +84,7 @@ fun BatchDialog(
     var status by remember { mutableStateOf<BatchStatus?>(null) }
     var statusError by remember { mutableStateOf<String?>(null) }
     val editor = rememberPlanEditor()
+    var reviewed by remember { mutableStateOf<Reviewed?>(null) }
     var hash by remember { mutableStateOf<String?>(null) }
     val result = rememberTxResult(chain, hash)
 
@@ -105,8 +109,10 @@ fun BatchDialog(
     val canBatch = status?.supportsBatch == true
 
     fun buildPlan() = runner.launch {
-        val data = Batch.encode(items.toList(), allOrNothing)
+        val r = Reviewed(items.toList(), allOrNothing)
+        val data = Batch.encode(r.items, r.allOrNothing)
         val built = SendTx.plan(chain, from, from, BigInteger.ZERO, data)
+        reviewed = r
         editor.load(built)
     }
 
@@ -119,9 +125,12 @@ fun BatchDialog(
         }
     }
 
-    val lines = items.map { batchLineText(vm, it) }
+    // review and sent pages: only what is in the plan
+    val r = reviewed.takeIf { p != null }
+    val shown = r?.items ?: items
+    val lines = shown.map { batchLineText(vm, it) }
     var askClose by remember { mutableStateOf(false) }
-    val count = "${items.size} call${if (items.size == 1) "" else "s"}"
+    val count = "${shown.size} call${if (shown.size == 1) "" else "s"}"
     TxPage(
         onDismiss = { if (!busy && h == null) goBack() },
         error = error,
@@ -167,8 +176,8 @@ fun BatchDialog(
                 Ticket(
                     top = {
                         Hero("Sending", count, "in one transaction")
-                        CallList(items, lines, chain)
-                        Kv("If a call fails", if (allOrNothing) "Cancel all" else "Keep going", 0.dp)
+                        CallList(shown, lines, chain)
+                        Kv("If a call fails", if (r?.allOrNothing == true) "Cancel all" else "Keep going", 0.dp)
                         Notice("Only sign batches you understand.")
                     }
                 ) {
@@ -353,6 +362,7 @@ private fun AddCallDialog(
             Kind.Token -> {
                 val t = token ?: throw IllegalArgumentException("Add a token on this chain first")
                 val dest = addr(to, "recipient")
+                require(!dest.equals(ZERO, true)) { "Recipient is the zero address" }
                 val units = parseAmount(amount, t.decimals)
                 require(units.signum() > 0) { "Enter an amount" }
                 require(
