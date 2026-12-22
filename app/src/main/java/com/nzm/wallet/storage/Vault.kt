@@ -98,7 +98,7 @@ class Vault(context: Context) {
     /** secret = UTF-8 bytes of mnemonic, or hex private key. Caller wipes it after. */
     suspend fun save(activity: FragmentActivity, id: String, type: SecretType, secret: ByteArray) {
         val file = fileOf(id)
-        val cipher = WalletCore.authenticate(activity, KeystoreVault.encryptCipher(), "Save wallet")
+        val cipher = WalletCore.authenticate(activity, KeystoreVault.encryptCipher(first = !exists()), "Save wallet")
         cipher.updateAAD(byteArrayOf(type.tag))
         val ct = cipher.doFinal(secret)
         val iv = cipher.iv

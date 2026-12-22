@@ -39,8 +39,10 @@ object KeystoreVault {
     fun isKeyGone(e: Throwable): Boolean =
         generateSequence(e) { it.cause }.any { it is KeyLostException || it is KeyPermanentlyInvalidatedException }
 
-    fun encryptCipher(): Cipher =
-        Cipher.getInstance(TRANSFORM).apply { init(Cipher.ENCRYPT_MODE, getOrCreateKey()) }
+    /** [first]: no wallet needs the key yet, so it may be created. A new key would lock out existing wallets. */
+    fun encryptCipher(first: Boolean): Cipher =
+        Cipher.getInstance(TRANSFORM)
+            .apply { init(Cipher.ENCRYPT_MODE, if (first) getOrCreateKey() else existingKey()) }
 
     fun decryptCipher(iv: ByteArray): Cipher =
         Cipher.getInstance(TRANSFORM).apply {
