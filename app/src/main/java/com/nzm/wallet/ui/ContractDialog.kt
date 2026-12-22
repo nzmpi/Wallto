@@ -215,6 +215,8 @@ fun ContractDialog(
 
     fun act() = runner.launch {
         readResult = null
+        // read now: the field can change while the network answers
+        val value = if (!write || valueText.isBlank()) BigInteger.ZERO else parseAmount(valueText, chain.decimals)
         val pr = prepare(chain, contract, sig ?: return@launch, values?.getOrNull() ?: return@launch)
         if (!write) {
             val raw = ethCall(chain.rpcUrl, from, pr.to, data = pr.data)
@@ -225,8 +227,6 @@ fun ContractDialog(
                     .mapIndexed { i, v -> "${i + 1}. ${pr.sig.outputs[i].canonical}: $v" }
             }
         } else {
-            val value =
-                if (valueText.isBlank()) BigInteger.ZERO else parseAmount(valueText, chain.decimals)
             val built = SendTx.plan(chain, from, pr.to, value, Numeric.toHexString(pr.data))
             prepared = pr
             editor.load(built)
@@ -429,7 +429,7 @@ fun ContractDialog(
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(16.dp))
                                         .background(if (fn?.sigText == f.sigText) Dim.RaisedSelected else androidx.compose.ui.graphics.Color.Transparent)
-                                        .clickable {
+                                        .clickable(enabled = !busy) {
                                             fn = f
                                             filter = f.name
                                             listOpen = false
