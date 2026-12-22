@@ -268,6 +268,7 @@ object WcService {
     /** The request whose transaction is on its way. */
     @Volatile
     private var sending: Request? = null
+    private const val STILL_SENDING = "Still sending. Wait a moment."
 
     /**
      * Runs [block] and answers the site with its result as one step that a lock or a closed page cannot
@@ -275,7 +276,7 @@ object WcService {
      */
     suspend fun answer(item: Request, block: suspend () -> String) = withContext(NonCancellable) {
         // after a lock the same request can be open again while the first send still runs
-        check(sending == null) { "Still sending. Wait a moment." }
+        check(sending == null) { STILL_SENDING }
         check(item in _requests.value) { "This request is no longer open." }
         sending = item
         try {
@@ -297,6 +298,9 @@ object WcService {
     }
 
     fun respondError(item: Request, code: Int = 5000, message: String = "User rejected") {
+        if (item === sending) { // reopened after a lock: too late to reject
+            _status.value = STILL_SENDING; return
+        }
         _requests.update { l -> l.filter { it !== item } }
         errorTo(item.request.topic, item.request.request.id, code, message)
     }
