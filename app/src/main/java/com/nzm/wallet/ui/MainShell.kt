@@ -84,8 +84,9 @@ fun MainShell(
     var navHidden by remember { mutableStateOf(false) }
     val hideOnScroll = remember {
         object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y < -6f) navHidden = true else if (available.y > 6f) navHidden = false
+            // after the page scrolled: a swipe that moves nothing must not hide the menu, but one down always shows it
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (consumed.y < -6f) navHidden = true else if (consumed.y + available.y > 6f) navHidden = false
                 return Offset.Zero
             }
         }
