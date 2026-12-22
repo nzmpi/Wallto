@@ -70,7 +70,8 @@ private class Prepared(
     val to: String,
     val sig: FunctionSig,
     val values: List<Any>,
-    val data: ByteArray
+    val data: ByteArray,
+    val inputNames: List<String>? = null
 )
 
 private suspend fun prepare(
@@ -216,6 +217,7 @@ fun ContractDialog(
         readResult = null
         // read now: the field can change while the network answers
         val value = if (write) parseCallValue(valueText, chain.decimals) else BigInteger.ZERO
+        val names = fn?.inputNames
         val pr = prepare(chain, contract, sig ?: return@launch, values?.getOrNull() ?: return@launch)
         if (!write) {
             val raw = ethCall(chain.rpcUrl, from, pr.to, data = pr.data)
@@ -227,7 +229,7 @@ fun ContractDialog(
             }
         } else {
             val built = SendTx.plan(chain, from, pr.to, value, Numeric.toHexString(pr.data))
-            prepared = pr
+            prepared = Prepared(pr.to, pr.sig, pr.values, pr.data, names)
             editor.load(built)
         }
     }
@@ -298,7 +300,7 @@ fun ContractDialog(
                         ) {
                             prep.values.forEachIndexed { i, v ->
                                 val t = prep.sig.inputs[i]
-                                val name = fn?.inputNames?.getOrNull(i)?.ifBlank { null } ?: "Argument ${i + 1}"
+                                val name = prep.inputNames?.getOrNull(i)?.ifBlank { null } ?: "Argument ${i + 1}"
                                 Column {
                                     Text("$name (${t.canonical})", fontSize = 13.sp, color = Dim.Mid)
                                     TxMono(AbiCodec.display(t, v))
@@ -340,7 +342,14 @@ fun ContractDialog(
                 // contract
                 TxCard {
                     OutlinedTextField(
-                        contract, { contract = it.trim(); readResult = null },
+                        contract, {
+                            val new = it.trim()
+                            // the function list belongs to the old address
+                            if (new != contract) {
+                                abi = null; abiNote = null; fn = null; argVals.clear(); filter = ""
+                            }
+                            contract = new; readResult = null
+                        },
                         label = { Text("Contract address") }, singleLine = true,
                         modifier = Modifier.fillMaxWidth(), shape = SHAPE
                     )
@@ -357,15 +366,17 @@ fun ContractDialog(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlineButton("Load ABI", icon = Ic.Download, iconTint = Tint.Violet.fg, onClick = {
                             runner.launch {
-                                val addr = Keys.toChecksumAddress(contract.trim())
+                                val asked = contract
+                                val addr = Keys.toChecksumAddress(asked)
                                 val r = Sourcify.fetch(chain.chainId, addr)
+                                savedNow?.let { SavedContracts.setAbi(it.id, r.abi) }
+                                if (contract != asked) return@launch // typed over while it loaded
                                 abi = r.abi
                                 abiNote = r.note
                                 manual = false
                                 fn = null
                                 listOpen = true
                                 argVals.clear()
-                                savedNow?.let { SavedContracts.setAbi(it.id, r.abi) }
                             }
                         }, modifier = Modifier.weight(1f), enabled = !busy)
                         if (savedNow == null) {
