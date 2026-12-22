@@ -534,8 +534,8 @@ object WcService {
                 it.request.topic == request.topic && it.request.request.id == request.id
             } ?: return
             _requests.update { l -> l.filter { it !== item } }
-            _status.value = if (item === sending) "The site's request expired while it was being sent. Check Activity."
-            else "A site's request expired. It was not signed."
+            if (item === sending) _status.value = "The site's request expired while it was being sent. Check Activity."
+            else report("A site's request expired. It was not signed.")
         }
 
         override fun onConnectionStateChange(state: Wallet.Model.ConnectionState) {
