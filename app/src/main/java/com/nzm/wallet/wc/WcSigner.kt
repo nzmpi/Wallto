@@ -38,7 +38,8 @@ class TypedReq(
 
     private companion object {
         // Authorization: USDC's TransferWithAuthorization. Transaction: MetaTransaction of bridged tokens.
-        val MOVES_TOKENS = listOf("Permit", "Order", "Approval", "Authorization", "Transaction")
+        // SafeTx: moves the funds of a Safe you own.
+        val MOVES_TOKENS = listOf("Permit", "Order", "Approval", "Authorization", "Transaction", "SafeTx")
     }
 }
 

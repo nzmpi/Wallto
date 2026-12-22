@@ -124,7 +124,7 @@ class WcSignerTest {
     fun typesThatMoveTokensAreWarnedAbout() {
         listOf(
             "Permit", "PermitBatch", "OrderComponents", "MarketplaceApproval",
-            "TransferWithAuthorization", "ReceiveWithAuthorization", "MetaTransaction"
+            "TransferWithAuthorization", "ReceiveWithAuthorization", "MetaTransaction", "SafeTx"
         ).forEach { assertTrue(it, typed("", "", primary = it).looksLikePermit) }
         assertFalse(typed("", "").looksLikePermit)
     }
