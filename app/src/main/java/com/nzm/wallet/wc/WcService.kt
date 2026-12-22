@@ -195,6 +195,7 @@ object WcService {
         val live = all.map { it.topic }.toSet()
         // requests of an ended or expired session can no longer be answered: never sign them
         _requests.update { l -> l.filter { it.request.topic in live } }
+        answers.keys.removeAll { it.first !in live }
         // cached accounts and batch ids of sessions that are gone: nobody can ask for them anymore
         accountPrefs?.let { p ->
             val stale = p.all.keys.filter {
@@ -287,22 +288,24 @@ object WcService {
     }
 
     private fun respondResult(item: Request, result: String) {
-        _requests.update { l -> l.filter { it !== item } }
-        send(
-            item.request.topic,
-            Wallet.Model.JsonRpcResponse.JsonRpcResult(
-                id = item.request.request.id,
-                result = result
-            )
-        )
+        close(item, Wallet.Model.JsonRpcResponse.JsonRpcResult(id = item.request.request.id, result = result))
     }
 
     fun respondError(item: Request, code: Int = 5000, message: String = "User rejected") {
         if (item === sending) { // reopened after a lock: too late to reject
             _status.value = STILL_SENDING; return
         }
+        close(item, Wallet.Model.JsonRpcResponse.JsonRpcError(item.request.request.id, code, message))
+    }
+
+    /** What each request you were asked about was answered with, by topic and id. */
+    private val answers = ConcurrentHashMap<Pair<String, Long>, Wallet.Model.JsonRpcResponse>()
+
+    /** Into [answers] before out of [_requests]: onSessionRequest reads them the other way round and finds one. */
+    private fun close(item: Request, response: Wallet.Model.JsonRpcResponse) {
+        answers[item.request.topic to response.id] = response
         _requests.update { l -> l.filter { it !== item } }
-        errorTo(item.request.topic, item.request.request.id, code, message)
+        send(item.request.topic, response)
     }
 
     private fun errorTo(topic: String, id: Long, code: Int, message: String) =
@@ -311,11 +314,7 @@ object WcService {
             Wallet.Model.JsonRpcResponse.JsonRpcError(id = id, code = code, message = message)
         )
 
-    /** What each request was answered with, by topic and id. */
-    private val answers = ConcurrentHashMap<Pair<String, Long>, Wallet.Model.JsonRpcResponse>()
-
     private fun send(topic: String, response: Wallet.Model.JsonRpcResponse) {
-        answers[topic to response.id] = response
         WalletKit.respondSessionRequest(
             Wallet.Params.SessionRequestResponse(sessionTopic = topic, jsonRpcResponse = response),
             onSuccess = { },
@@ -498,8 +497,8 @@ object WcService {
             // the SDK gives its oldest open request again whenever another one arrives, even when the
             // answer is on its way or did not get through: never ask for the same one twice
             val id = sessionRequest.request.id
-            answers[sessionRequest.topic to id]?.let { send(sessionRequest.topic, it); return }
             if (_requests.value.any { it.request.topic == sessionRequest.topic && it.request.request.id == id }) return
+            answers[sessionRequest.topic to id]?.let { send(sessionRequest.topic, it); return }
             if (sessionRequest.request.method == SWITCH_CHAIN) {
                 handleSwitch(sessionRequest); return
             }
