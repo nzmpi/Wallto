@@ -40,9 +40,16 @@ object KeystoreVault {
         generateSequence(e) { it.cause }.any { it is KeyLostException || it is KeyPermanentlyInvalidatedException }
 
     /** [first]: no wallet needs the key yet, so it may be created. A new key would lock out existing wallets. */
-    fun encryptCipher(first: Boolean): Cipher =
-        Cipher.getInstance(TRANSFORM)
-            .apply { init(Cipher.ENCRYPT_MODE, if (first) getOrCreateKey() else existingKey()) }
+    fun encryptCipher(first: Boolean): Cipher {
+        fun cipher(key: SecretKey) = Cipher.getInstance(TRANSFORM).apply { init(Cipher.ENCRYPT_MODE, key) }
+        if (!first) return cipher(existingKey())
+        return try {
+            cipher(getOrCreateKey())
+        } catch (_: KeyPermanentlyInvalidatedException) {
+            deleteKey() // left from a canceled setup and dead since the screen lock changed: protects nothing
+            cipher(getOrCreateKey())
+        }
+    }
 
     fun decryptCipher(iv: ByteArray): Cipher =
         Cipher.getInstance(TRANSFORM).apply {
