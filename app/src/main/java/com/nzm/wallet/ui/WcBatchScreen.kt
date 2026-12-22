@@ -155,12 +155,13 @@ fun WcBatchScreen(
     }
 
     val canSend = !blocked && !busy && editor.plan != null && parsed is Req.Ok
+    val lines = (parsed as? Req.Ok)?.items.orEmpty().map { batchLineText(vm, it) }
 
     fun approve() {
         if (!canSend) return
         val pl = editor.plan ?: return
         runner.launch {
-            vm.annotateNext(site?.name ?: site?.url, "Batch of ${parsed.items.size} calls")
+            vm.annotateNext(site?.name ?: site?.url, batchNote(lines))
             val hash = try {
                 session.sign { c -> SendTx.signAndSend(pl, c) }
             } finally {

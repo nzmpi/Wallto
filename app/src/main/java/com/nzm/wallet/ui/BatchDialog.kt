@@ -117,6 +117,7 @@ fun BatchDialog(
         }
     }
 
+    val lines = items.map { batchLineText(vm, it) }
     TxPage(
         onDismiss = { if (!busy && h == null) goBack() },
         bottom = {
@@ -128,11 +129,11 @@ fun BatchDialog(
                         if (busy) "Working…" else "Sign & send",
                         onClick = {
                             runner.launch {
-                                hash = vault.withCredentials(activity) { creds ->
-                                    SendTx.signAndSend(
-                                        p,
-                                        creds
-                                    )
+                                vm.annotateNext(null, batchNote(lines))
+                                hash = try {
+                                    vault.withCredentials(activity) { creds -> SendTx.signAndSend(p, creds) }
+                                } finally {
+                                    vm.annotateNext(null, null) // a canceled prompt must not label the next tx
                                 }
                             }
                         },

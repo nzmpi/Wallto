@@ -419,6 +419,10 @@ fun batchLineText(vm: WalletViewModel, b: BatchItem): String {
     return "${b.line} ${b.link} $who"
 }
 
+/** History note for a batch: a title line, then one line per call (Activity lists them). */
+fun batchNote(lines: List<String>): String =
+    (listOf("Batch of ${lines.size} call${if (lines.size == 1) "" else "s"}") + lines).joinToString("\n").take(4000)
+
 /** True when [account] is delegated on [chain] to a contract that runs ERC-7821 batches. */
 @Composable
 fun rememberBatchSupport(chain: Chain?, account: String): Boolean {
