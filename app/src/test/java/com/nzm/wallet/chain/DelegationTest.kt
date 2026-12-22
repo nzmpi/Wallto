@@ -3,6 +3,8 @@ package com.nzm.wallet.chain
 import com.nzm.wallet.dbs.Chain
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -50,6 +52,17 @@ class DelegationTest {
             nonce + BigInteger.ONE,
             auth.nonce
         )              // sender's nonce is bumped first
+    }
+
+    @Test
+    fun typedDelegateAddressIsChecked() {
+        fun err(a: String, current: String? = null) = Delegation.addressError(a, creds.address, current)
+        assertNull(err(delegate))
+        assertNotNull(err("0x1234"))
+        assertNotNull(err(delegate.replace("B1D", "b1D")))   // bad checksum
+        assertNotNull(err("0x" + "0".repeat(40)))            // would revoke
+        assertNotNull(err(creds.address.lowercase()))
+        assertNotNull(err(delegate.lowercase(), delegate))
     }
 
     @Test

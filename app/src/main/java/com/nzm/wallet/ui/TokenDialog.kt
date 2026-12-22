@@ -1,9 +1,10 @@
 package com.nzm.wallet.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,7 +22,9 @@ import com.nzm.wallet.chain.Erc20
 import com.nzm.wallet.dbs.Chain
 import com.nzm.wallet.dbs.Token
 import com.nzm.wallet.dbs.TokenRepository
+import com.nzm.wallet.storage.AssetIcon
 import com.nzm.wallet.ui.theme.Dim
+import com.nzm.wallet.ui.theme.Tint
 import com.nzm.wallet.utils.Constants.SHAPE
 import com.nzm.wallet.utils.Helpers.isValidAddress
 import kotlinx.coroutines.CancellationException
@@ -63,66 +66,36 @@ fun TokenDialog(chain: Chain, repo: TokenRepository, onClose: () -> Unit) {
         }
     }
 
-    TxPage(
-        onDismiss = { if (!busy) onClose() },
-        bottom = {
-            OutlineButton(
-                if (f != null) "Back" else "Cancel",
-                {
-                    if (!busy) {
-                        if (f != null) found = null else onClose()
-                    }
-                },
-                Modifier.weight(1f)
-            )
+    SheetDialog(
+        "Add token", onClose, "On ${chain.name}",
+        buttons = {
+            OutlineButton(if (f != null) "Back" else "Cancel", { if (f != null) found = null else onClose() }, Modifier.weight(1f))
             PrimaryButton(
                 if (busy) "Working…" else if (f == null) "Look up" else "Add",
                 onClick = { next() },
                 enabled = !busy && (f != null || address.isNotBlank()),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1.4f)
             )
         }
     ) {
-        PageHeader("Add token") { if (!busy) onClose() }
-
-        TxCard {
+        if (f == null) OutlinedTextField(
+            address, { address = it.trim(); error = null }, label = { Text("Token contract address") },
+            modifier = Modifier.fillMaxWidth(), shape = SHAPE
+        ) else Column {
             Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(36.dp),
-                verticalAlignment = Alignment.CenterVertically
+                Modifier.padding(bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("Network", fontSize = 15.sp, color = Dim.Mid, modifier = Modifier.weight(1f))
-                Text(chain.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                if (chain.isTestnet) Text("  testnet", fontSize = 13.sp, color = Dim.Mid)
+                AssetIcon(chain, f, 46.dp, f.symbol.take(1).uppercase())
+                Column {
+                    Text(f.symbol, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    Text(f.name, fontSize = 15.sp, color = Dim.Label)
+                }
             }
-        }
-
-        if (f == null) {
-            OutlinedTextField(
-                address, { address = it }, label = { Text("Token contract address") },
-                modifier = Modifier.fillMaxWidth(),
-                shape = SHAPE
-            )
-        } else {
-            TxAmount("Token", f.symbol)
-            TxCard {
-                TxRow("Name", f.name)
-                TxLine()
-                TxRow("Symbol", f.symbol)
-                TxLine()
-                TxRow("Decimals", f.decimals.toString())
-            }
-            TxCard {
-                Text("Contract", fontSize = 15.sp, color = Dim.Mid)
-                Spacer(Modifier.height(6.dp))
-                TxMono(f.address)
-            }
-            Text(
-                "Anyone can create a token with any name or symbol. " +
-                        "Confirm this contract address from the project's official site or an explorer.",
-                fontSize = 14.sp, color = Dim.Danger
-            )
+            Kv("Decimals", f.decimals.toString(), 0.dp)
+            CopyBlock("Contract", f.address)
+            Notice("Anyone can create a token with any name. Check this address on the project's official site.", Tint.Red)
         }
         error?.let { Text(it, fontSize = 14.sp, color = Dim.Danger) }
     }

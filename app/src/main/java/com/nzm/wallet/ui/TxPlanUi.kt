@@ -2,11 +2,13 @@ package com.nzm.wallet.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,23 +48,9 @@ class PlanEditor {
 @Composable
 fun rememberPlanEditor(): PlanEditor = remember { PlanEditor() }
 
+/** The most the network fee can be; tap to edit. */
 @Composable
-internal fun TxNetworkCard(chain: Chain) {
-    TxCard {
-        Row(Modifier
-            .fillMaxWidth()
-            .height(36.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Network", fontSize = 15.sp, color = Dim.Mid, modifier = Modifier.weight(1f))
-            com.nzm.wallet.storage.ChainIcon(chain, 24.dp)
-            Spacer(Modifier.width(8.dp))
-            Text(chain.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            if (chain.isTestnet) Text("  testnet", fontSize = 13.sp, color = Dim.Mid)
-        }
-    }
-}
-
-@Composable
-internal fun TxFeeCard(
+internal fun FeeRow(
     vm: WalletViewModel,
     chain: Chain,
     editor: PlanEditor,
@@ -71,29 +59,16 @@ internal fun TxFeeCard(
 ) {
     val p = editor.plan
     val base = editor.base
-    TxCard(Modifier.clickable(enabled = p != null && !busy) { editor.feeOpen = true }) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Max fee", fontSize = 15.sp, color = Dim.Mid)
-                if (p != null && base != null && p.fee != base.fee) {
-                    Text("Edited", fontSize = 12.sp, color = Dim.Accent)
-                }
-            }
-            if (p == null) {
-                Text(waiting, fontSize = 15.sp, color = Dim.Mid)
-            } else {
-                val fiat =
-                    if (chain.chainId == vm.selected?.chainId) vm.fiat(null, p.maxFeeWei) else null
-                val coin = fmt(p.maxFeeWei, chain)
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(fiat ?: coin, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    if (fiat != null) Text(coin, fontSize = 12.sp, color = Dim.Mid)
-                }
-                Spacer(Modifier.width(10.dp))
-                Icon(Ic.Edit, "Edit fee", Modifier.size(18.dp), tint = Dim.Accent)
-            }
-        }
+    if (p == null) {
+        Kv("Max fee", waiting, color = Dim.Mid)
+        return
     }
+    val fiat = if (chain.chainId == vm.selected?.chainId) vm.fiat(null, p.maxFeeWei) else null
+    val coin = fmt(p.maxFeeWei, chain)
+    EditRow(
+        "Max fee", fiat ?: coin, "Edit fee", busy,
+        sub = if (fiat != null) coin else null, edited = base != null && p.fee != base.fee
+    ) { editor.feeOpen = true }
 }
 
 @Composable
@@ -109,18 +84,31 @@ private fun EditRow(
     value: String,
     description: String,
     busy: Boolean,
+    sub: String? = null,
+    edited: Boolean = false,
     onClick: () -> Unit
 ) {
     Row(
         Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
             .clickable(enabled = !busy, onClick = onClick)
-            .padding(vertical = 8.dp),
+            .padding(horizontal = 12.dp)
+            .heightIn(min = 46.dp)
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, fontSize = 15.sp, color = Dim.Mid, modifier = Modifier.weight(1f))
-        Text(value, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.width(10.dp))
+        Text(label, fontSize = 15.sp, color = Dim.Label)
+        if (edited) Text(
+            "Edited", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Dim.Accent,
+            modifier = Modifier.padding(start = 8.dp)
+        )
+        Spacer(Modifier.weight(1f))
+        Column(horizontalAlignment = Alignment.End) {
+            Text(value, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            if (sub != null) Text(sub, fontSize = 13.sp, color = Dim.Mid)
+        }
+        Spacer(Modifier.width(12.dp))
         Icon(Ic.Edit, description, Modifier.size(18.dp), tint = Dim.Accent)
     }
 }

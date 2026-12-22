@@ -1,9 +1,9 @@
 package com.nzm.wallet.wc
 
-import com.nzm.wallet.abi.SelectorLookup
 import com.nzm.wallet.chain.BatchItem
 import com.nzm.wallet.dbs.Chain
 import com.nzm.wallet.dbs.Token
+import com.nzm.wallet.utils.Constants.MAX_UINT
 import com.nzm.wallet.utils.Helpers.isUnlimited
 import com.nzm.wallet.utils.Helpers.isValidAddress
 import com.nzm.wallet.utils.Helpers.sanitize
@@ -36,6 +36,9 @@ class TypedReq(
                 primaryType.contains("Approval", true)
 }
 
+/** What a signed permit allows. [expires] is in unix seconds. */
+class PermitInfo(val token: String, val spender: String, val amount: BigInteger, val expires: BigInteger)
+
 class WcTx(val to: String, val value: BigInteger, val data: String)
 
 enum class CallKind { TRANSFER, APPROVE, APPROVE_ALL, REVOKE_ALL, TRANSFER_FROM }
@@ -55,6 +58,10 @@ class KnownCall(
 }
 
 object WcSigner {
+    const val UNKNOWN_CALL = "Unknown call. Check the calldata under Advanced details."
+
+    private val MAX_UINT160 = BigInteger.ONE.shiftLeft(160) - BigInteger.ONE
+
     private fun isHex(s: String) =
         s.startsWith("0x") && s.length % 2 == 0 && s.drop(2)
             .all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }
@@ -114,6 +121,52 @@ object WcSigner {
                 .takeIf { it.isNotEmpty() },
             pretty = o.getJSONObject("message").toString(2).stripFormat()
         )
+    }
+
+    /**
+     * Reads an ERC-2612 Permit or a Permit2 PermitSingle, else null. Only fields the signed type declares
+     * count: a site can put extra, unsigned fields in the message to make it look harmless.
+     */
+    fun permitOf(t: TypedReq): PermitInfo? = try {
+        val o = JSONObject(t.json)
+        val types = o.getJSONObject("types")
+        fun declares(type: String, vararg fields: Pair<String, String>): Boolean {
+            val a = types.optJSONArray(type) ?: return false
+            val have = (0 until a.length()).map { a.getJSONObject(it).let { f -> f.getString("name") to f.getString("type") } }
+            return fields.all { it in have }
+        }
+        // a number too big for the JSON parser comes back rounded: refuse it rather than show a wrong amount
+        fun num(j: JSONObject, k: String): BigInteger = when (val v = j.get(k)) {
+            is String -> if (v.startsWith("0x")) BigInteger(v.drop(2), 16) else BigInteger(v)
+            is Double, is Float -> throw IllegalArgumentException("inexact number")
+            else -> BigInteger(v.toString())
+        }
+
+        val m = o.getJSONObject("message")
+        val info = when (o.getString("primaryType")) {
+            "Permit" -> if (!declares(
+                    "Permit", "spender" to "address", "value" to "uint256", "deadline" to "uint256"
+                )
+            ) null
+            else PermitInfo(
+                o.getJSONObject("domain").getString("verifyingContract"),
+                m.getString("spender"), num(m, "value"), num(m, "deadline")
+            )
+
+            "PermitSingle" -> if (!declares("PermitSingle", "details" to "PermitDetails", "spender" to "address") ||
+                !declares("PermitDetails", "token" to "address", "amount" to "uint160", "expiration" to "uint48")
+            ) null
+            else m.getJSONObject("details").let { d ->
+                // Permit2 amounts are uint160, and its maximum means unlimited
+                val amount = num(d, "amount").let { if (it == MAX_UINT160) MAX_UINT else it }
+                PermitInfo(d.getString("token"), m.getString("spender"), amount, num(d, "expiration"))
+            }
+
+            else -> null
+        }
+        info?.takeIf { isValidAddress(it.token) && isValidAddress(it.spender) && it.amount.signum() >= 0 }
+    } catch (_: Exception) {
+        null
     }
 
     fun signTyped(c: Credentials, t: TypedReq): String {
@@ -242,7 +295,7 @@ object WcSigner {
                 to,
                 value,
                 data,
-                listOf("Unknown call. Check the calldata under Advanced details."),
+                listOf(UNKNOWN_CALL),
                 link = "on"
             )
         val tk = k.token
@@ -328,11 +381,7 @@ object WcSigner {
     }
 
     /** Plain-words description of the call data. Only the common dangerous ones are decoded. */
-    fun describe(
-        tx: WcTx,
-        tokens: List<Token>,
-        guess: SelectorLookup.Guess? = null
-    ): Pair<String, Boolean> {
+    fun describe(tx: WcTx, tokens: List<Token>): Pair<String, Boolean> {
         if (tx.data.isEmpty()) return "Plain transfer, no contract call" to false
         val c = decodeCall(tx.to, tx.data, tokens)
         if (c != null) {
@@ -346,16 +395,7 @@ object WcSigner {
             } to c.danger
         }
         val sel = tx.data.drop(2).take(8).lowercase()
-        return if (guess != null) {
-            buildString {
-                append("Call ${guess.signature.substringBefore('(')}()")
-                append("\nName from a public database, unverified")
-                guess.args?.take(8)?.forEach { (t, v) -> append("\n$t: $v") }
-                guess.risks.forEach { append("\nWARNING: $it") }
-            } to guess.risks.isNotEmpty()
-        } else {
-            "Contract call, function $sel (${tx.data.length / 2 - 5} bytes of arguments). Not decoded." to false
-        }
+        return "Contract call, function $sel (${tx.data.length / 2 - 5} bytes of arguments). Not decoded." to false
     }
 
     private fun hex(s: Sign.SignatureData) = Numeric.toHexString(s.r + s.s + s.v)

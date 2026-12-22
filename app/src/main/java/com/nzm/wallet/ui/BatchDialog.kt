@@ -1,28 +1,23 @@
 package com.nzm.wallet.ui
 
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.IconButton
-import com.nzm.wallet.ui.theme.Tint
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,6 +30,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -48,8 +44,10 @@ import com.nzm.wallet.chain.Erc20
 import com.nzm.wallet.chain.Rpc
 import com.nzm.wallet.chain.SendTx
 import com.nzm.wallet.dbs.Chain
+import com.nzm.wallet.storage.AssetIcon
 import com.nzm.wallet.storage.Vault
 import com.nzm.wallet.ui.theme.Dim
+import com.nzm.wallet.ui.theme.Tint
 import com.nzm.wallet.utils.Constants.MAX_UINT
 import com.nzm.wallet.utils.Constants.SHAPE
 import com.nzm.wallet.utils.Constants.ZERO
@@ -58,11 +56,11 @@ import com.nzm.wallet.utils.Helpers.isValidAddress
 import com.nzm.wallet.utils.Helpers.parseAmount
 import com.nzm.wallet.utils.Helpers.shortAddress
 import com.nzm.wallet.utils.Helpers.shortAmount
+import java.math.BigInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.web3j.crypto.Keys
 import org.web3j.utils.Numeric
-import java.math.BigInteger
 
 private val NO_DATA = ByteArray(0)
 
@@ -121,6 +119,8 @@ fun BatchDialog(
     }
 
     val lines = items.map { batchLineText(vm, it) }
+    var askClose by remember { mutableStateOf(false) }
+    val count = "${items.size} call${if (items.size == 1) "" else "s"}"
     TxPage(
         onDismiss = { if (!busy && h == null) goBack() },
         bottom = {
@@ -130,6 +130,7 @@ fun BatchDialog(
                     OutlineButton("Back", { goBack() }, Modifier.weight(1f))
                     PrimaryButton(
                         if (busy) "Working…" else "Sign & send",
+                        icon = Ic.Send,
                         onClick = {
                             runner.launch {
                                 vm.annotateNext(null, batchNote(lines))
@@ -140,160 +141,107 @@ fun BatchDialog(
                                 }
                             }
                         },
-                        enabled = !busy, modifier = Modifier.weight(1f)
+                        enabled = !busy, modifier = Modifier.weight(2f)
                     )
                 }
 
-                else -> {
-                    OutlineButton("Close", { goBack() }, Modifier.weight(1f))
-                    PrimaryButton(
-                        if (busy) "Working…" else "Review",
-                        onClick = { buildPlan() },
-                        enabled = !busy && canBatch && items.isNotEmpty(),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                else -> PrimaryButton(
+                    if (busy) "Working…" else if (items.isEmpty()) "Review" else "Review $count",
+                    onClick = { buildPlan() },
+                    enabled = !busy && canBatch && items.isNotEmpty()
+                )
             }
         }
     ) {
         when {
             // ---------- status ----------
             h != null -> {
-                PageHeader("Sent") { onClose(true) }
-                TxAmount("Batch sent", "${items.size} call${if (items.size == 1) "" else "s"}")
-                TxStatusCard(result, h)
+                SentTicket(chain, result, h, count, "in one transaction")
             }
 
             // ---------- review ----------
             p != null -> {
-                PageHeader("Review batch") { goBack() }
-                TxAmount(
-                    "Sending",
-                    "${items.size} call${if (items.size == 1) "" else "s"} in one transaction"
-                )
-                TxCard {
-                    TxPartyRow("Account", rememberParty(vm, p.from))
-                    TxLine()
-                    TxRow("Mode", if (allOrNothing) "All or nothing" else "A call may fail")
-                }
-                items.forEachIndexed { i, it ->
-                    TxCard {
-                        Text("Call ${i + 1}", fontSize = 13.sp, color = Dim.Mid)
-                        Text(it.line, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(6.dp))
-                        val target = it.recipient ?: it.to
-                        TxPartyRow(
-                            it.link.replaceFirstChar { c -> c.uppercase() },
-                            if (it.name != null) Party(
-                                it.name,
-                                shortAddress(target)
-                            ) else rememberParty(vm, target)
-                        )
-                        if (it.recipient != null) TxRow("Token contract", shortAddress(it.to))
-                        if (it.value.signum() > 0) TxRow(
-                            "Value",
-                            fmt(it.value, chain)
-                        )
-                        it.warnings.forEach { w ->
-                            Text(
-                                "WARNING: $w",
-                                fontSize = 13.sp,
-                                color = Dim.Danger,
-                                modifier = Modifier.padding(top = 4.dp)
-                            )
-                        }
+                ReviewHeader("Review") { if (!busy) askClose = true }
+                Ticket(
+                    top = {
+                        Hero("Sending", count, "in one transaction")
+                        CallList(items, lines, chain)
+                        Kv("If a call fails", if (allOrNothing) "Cancel all" else "Keep going", 0.dp)
+                        Notice("Only sign batches you understand.")
+                    }
+                ) {
+                    NetworkRow(chain)
+                    FeeRow(vm, chain, editor, busy)
+                    SimulationRow(vm, chain, p)
+                    TxAdvanced {
+                        TxPlanRows(editor, busy)
+                        Exact("Account", p.from)
+                        status?.delegate?.let { Exact("Delegated to", it) }
+                        Exact("Calldata", p.data)
                     }
                 }
-                TxNetworkCard(chain)
-                TxFeeCard(vm, chain, editor, busy)
-                SimulationCard(vm, chain, p)
-                TxAdvanced {
-                    TxPlanRows(editor, busy)
-                    status?.delegate?.let {
-                        TxLabel("Delegated to", top = 12)
-                        TxMono(it)
-                    }
-                    TxLabel("Calldata", top = 12)
-                    TxMono(p.data)
-                }
-                Text(
-                    "Every call runs with your account's authority. Only sign batches you understand.",
-                    fontSize = 13.sp, color = Dim.Mid
-                )
             }
 
             // ---------- build ----------
             else -> {
-                PageHeader("Batch") { goBack() }
-                TxCard {
-                    TxPartyRow("Account", rememberParty(vm, from))
-                    TxLine()
-                    val s = status
-                    when {
-                        statusError != null -> Text(
-                            statusError ?: "",
-                            fontSize = 14.sp,
-                            color = Dim.Danger,
-                            modifier = Modifier.padding(vertical = 8.dp)
+                FlowHeader("Batch", chain) { goBack() }
+                val me = rememberParty(vm, from)
+                val s = status
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(Dim.Card)
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Letter(me.main, 40.dp, me.address)
+                    Column(Modifier.weight(1f)) {
+                        Text(me.main, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(
+                            when {
+                                statusError != null -> "Could not check the account"
+                                s == null -> "Checking account…"
+                                s.delegate == null -> "Not delegated"
+                                else -> "Delegated to ${shortAddress(s.delegate)}"
+                            },
+                            fontSize = 13.sp, color = Dim.Mid, maxLines = 1
                         )
-
-                        s == null -> Text(
-                            "Checking account…",
-                            fontSize = 14.sp,
-                            color = Dim.Mid,
-                            modifier = Modifier.padding(vertical = 8.dp)
-                        )
-
-                        s.delegate == null -> WarnCard(
-                            "This account is not delegated on ${chain.name}, so it cannot batch calls here."
-                        )
-
-                        !s.supportsBatch -> WarnCard(
-                            "Delegated to ${shortAddress(s.delegate)}, which does not support ERC-7821 batches."
-                        )
-
-                        else -> {
-                            TxRow("Delegated to", shortAddress(s.delegate))
-                            Text(
-                                "Batches OK", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Tint.Green.fg,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Tint.Green.bg)
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
                     }
+                    if (s?.supportsBatch == true) Pill("Batches OK", Tint.Green)
                 }
+                statusError?.let { WarnCard(it) }
+                if (s != null && s.delegate == null) WarnCard(
+                    "This account is not delegated on ${chain.name}, so it cannot batch calls here. Set it in Settings → Smart account."
+                ) else if (s != null && !s.supportsBatch) WarnCard("This delegate does not support batches (ERC-7821).")
 
+                Text(
+                    "Calls", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Dim.Mid,
+                    modifier = Modifier.padding(start = 6.dp, top = 8.dp)
+                )
                 if (items.isEmpty()) Text(
-                    "No calls yet.",
-                    fontSize = 14.sp,
-                    color = Dim.Mid
-                ) else ListCard("Calls") {
-                    items.forEachIndexed { i, it ->
-                        Row(
-                            Modifier
-                                .riseIn(i)
-                                .padding(start = 10.dp, top = 6.dp, bottom = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Box(
-                                Modifier
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .background(Tint.Violet.bg),
-                                contentAlignment = Alignment.Center
-                            ) { Text("${i + 1}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Tint.Violet.fg) }
-                            Column(Modifier.weight(1f)) {
-                                Text(batchLineText(vm, it), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                it.warnings.forEach { w ->
-                                    Text(w, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Dim.Danger)
-                                }
+                    "No calls yet.", fontSize = 14.sp, color = Dim.Mid, modifier = Modifier.padding(start = 6.dp)
+                )
+                items.forEachIndexed { i, it ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(Dim.Card)
+                            .padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CallNumber(i + 1, it.line, 30.dp)
+                        Column(Modifier.weight(1f)) {
+                            Text(lines[i], fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+                            it.warnings.forEach { w ->
+                                Text(w, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Dim.Danger)
                             }
-                            IconButton(onClick = { items.removeAt(i) }) {
-                                Icon(Ic.Trash, "Remove call ${i + 1}", Modifier.size(20.dp), tint = Dim.Mid)
-                            }
+                        }
+                        IconButton(onClick = { items.removeAt(i) }) {
+                            Icon(Ic.Trash, "Remove call ${i + 1}", Modifier.size(20.dp), tint = Dim.Mid)
                         }
                     }
                 }
@@ -317,6 +265,36 @@ fun BatchDialog(
             onDismiss = { adding = false })
     }
     PlanEditorDialogs(editor)
+    if (askClose) DiscardDialog({ askClose = false }) { onClose(false) }
+}
+
+/** Numbered calls of a batch, with what each one touches and any warning. */
+@Composable
+internal fun CallList(items: List<BatchItem>, lines: List<String>, chain: Chain) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 14.dp, bottom = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        items.forEachIndexed { i, b ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CallNumber(i + 1, b.line)
+                Column(Modifier.weight(1f)) {
+                    Text(lines[i], fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+                    if (b.recipient != null) Text(
+                        "Token contract ${shortAddress(b.to)}", fontSize = 13.sp, color = Dim.Mid
+                    )
+                    if (b.value.signum() > 0 && b.data.isNotEmpty()) Text(
+                        "with ${fmt(b.value, chain)}", fontSize = 13.sp, color = Dim.Mid
+                    )
+                    b.warnings.forEach { w ->
+                        Text(w, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Dim.Danger)
+                    }
+                }
+            }
+        }
+    }
 }
 
 private enum class Kind(val label: String) {
@@ -344,6 +322,7 @@ private fun AddCallDialog(
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val token = vm.tokens.firstOrNull { it.address == tokenAddr }
+    val picked = rememberSelector(sig)
     val numeric = KeyboardOptions(keyboardType = KeyboardType.Decimal)
 
     fun addr(text: String, what: String): String {
@@ -408,7 +387,7 @@ private fun AddCallDialog(
 
             Kind.Call -> {
                 val dest = addr(to, "contract")
-                val s = AbiCodec.parseSignature(sig)
+                val s = AbiCodec.parseSignature(picked.signature(sig))
                 val lines =
                     if (s.inputs.isEmpty()) emptyList() else args.replace("\r", "").trimEnd('\n')
                         .split("\n")
@@ -439,120 +418,74 @@ private fun AddCallDialog(
         }
     }
 
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("Add call") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Segmented(Kind.entries.map { it.label }, kind.ordinal) { kind = Kind.entries[it]; error = null }
-                if (kind == Kind.Token || kind == Kind.Approve) {
-                    if (vm.tokens.isEmpty()) Text(
-                        "No tokens on ${chain.name}. Add one in Settings.",
-                        fontSize = 13.sp,
-                        color = Dim.Danger
-                    )
-                    Row(
-                        Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        vm.tokens.forEach { t ->
-                            Box(
-                                Modifier
-                                    .height(30.dp)
-                                    .clip(RoundedCornerShape(15.dp))
-                                    .background(if (tokenAddr == t.address) Dim.RaisedSelected else Dim.Raised)
-                                    .clickable { tokenAddr = t.address }
-                                    .padding(horizontal = 10.dp),
-                                contentAlignment = Alignment.Center
-                            ) { Text(t.symbol, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
-                        }
-                    }
-                }
-                OutlinedTextField(
-                    to,
-                    { to = it.trim() },
-                    singleLine = true,
-                    shape = SHAPE,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = {
-                        Text(
-                            when (kind) {
-                                Kind.Approve -> "Spender address"; Kind.Call -> "Contract address"; else -> "Recipient address"
-                            }
-                        )
-                    }
-                )
-                if (kind == Kind.Send || kind == Kind.Token || (kind == Kind.Approve && !unlimited)) {
-                    OutlinedTextField(
-                        amount,
-                        { amount = it },
-                        singleLine = true,
-                        keyboardOptions = numeric,
-                        shape = SHAPE,
-                        modifier = Modifier.fillMaxWidth(),
-                        label = {
-                            Text(
-                                "Amount (" + (if (kind == Kind.Send) chain.symbol else token?.symbol
-                                    ?: "token") + ")"
-                            )
-                        }
-                    )
-                }
-                if (kind == Kind.Approve) {
-                    Row(
-                        Modifier.clickable { unlimited = !unlimited },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            if (unlimited) "Unlimited: on" else "Unlimited: off",
-                            fontSize = 14.sp,
-                            color = if (unlimited) Dim.Danger else Dim.Mid
-                        )
-                    }
-                }
-                if (kind == Kind.Call) {
-                    OutlinedTextField(
-                        sig, { sig = it }, shape = SHAPE, modifier = Modifier.fillMaxWidth(),
-                        label = { Text("e.g. deposit(uint256)") }
-                    )
-                    OutlinedTextField(
-                        args,
-                        { args = it },
-                        minLines = 2,
-                        shape = SHAPE,
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Arguments, one per line") }
-                    )
-                    OutlinedTextField(
-                        value,
-                        { value = it },
-                        singleLine = true,
-                        keyboardOptions = numeric,
-                        shape = SHAPE,
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Value (${chain.symbol}, optional)") }
-                    )
-                }
-                error?.let { Text(it, fontSize = 13.sp, color = Dim.Danger) }
+    fun add() {
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                onAdd(build()())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.message ?: "Invalid call"
+            } finally {
+                busy = false
             }
-        },
-        confirmButton = {
-            TextButton(enabled = !busy, onClick = {
-                busy = true
-                error = null
-                scope.launch {
-                    try {
-                        onAdd(build()())
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        error = e.message ?: "Invalid call"
-                    } finally {
-                        busy = false
+        }
+    }
+
+    SheetDialog(
+        "Add call", onDismiss,
+        buttons = { SheetButtons(onDismiss, ::add, if (busy) "Checking…" else "Add", !busy) }
+    ) {
+        Segmented(Kind.entries.map { it.label }, kind.ordinal) { kind = Kind.entries[it]; error = null }
+        if (kind == Kind.Token || kind == Kind.Approve) {
+            if (vm.tokens.isEmpty()) Text(
+                "No tokens on ${chain.name}. Add one in Settings.", fontSize = 13.sp, color = Dim.Danger
+            )
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                vm.tokens.forEach { t ->
+                    Row(
+                        Modifier
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(21.dp))
+                            .background(if (tokenAddr == t.address) Dim.RaisedSelected else Dim.Card)
+                            .selectable(tokenAddr == t.address, role = Role.RadioButton) { tokenAddr = t.address }
+                            .padding(start = 7.dp, end = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AssetIcon(chain, t, 28.dp, t.symbol.take(1).uppercase())
+                        Text(t.symbol, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
-            }) { Text(if (busy) "Checking…" else "Add") }
-        },
-        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancel") } }
-    )
+            }
+        }
+        @Composable
+        fun field(value: String, label: String, lines: Int = 1, number: Boolean = false, set: (String) -> Unit) =
+            OutlinedTextField(
+                value, { set(it); error = null }, label = { Text(label) }, singleLine = lines == 1, minLines = lines,
+                keyboardOptions = if (number) numeric else KeyboardOptions.Default,
+                shape = SHAPE, modifier = Modifier.fillMaxWidth()
+            )
+        field(
+            to, when (kind) {
+                Kind.Approve -> "Spender address"; Kind.Call -> "Contract address"; else -> "Recipient address"
+            }
+        ) { to = it.trim() }
+        if (kind == Kind.Send || kind == Kind.Token || (kind == Kind.Approve && !unlimited)) field(
+            amount, "Amount (${if (kind == Kind.Send) chain.symbol else token?.symbol ?: "token"})", number = true
+        ) { amount = it }
+        if (kind == Kind.Approve) SwitchRow("Unlimited", unlimited) { unlimited = it }
+        if (kind == Kind.Call) {
+            field(sig, "Function or selector") { sig = it }
+            SelectorNote(sig, picked)
+            field(args, "Arguments, one per line", lines = 2) { args = it }
+            field(value, "Value (${chain.symbol}, optional)", number = true) { value = it }
+        }
+        error?.let { Text(it, fontSize = 14.sp, color = Dim.Danger) }
+    }
 }

@@ -1,27 +1,5 @@
 package com.nzm.wallet.core
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
-import com.nzm.wallet.ui.riseIn
-import com.nzm.wallet.ui.theme.Tint
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -29,24 +7,39 @@ import android.os.PersistableBundle
 import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,38 +55,49 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.nzm.wallet.chain.SimKey
 import com.nzm.wallet.dbs.WalletRow
 import com.nzm.wallet.storage.KeystoreVault
 import com.nzm.wallet.storage.SecretType
 import com.nzm.wallet.storage.Vault
-import com.nzm.wallet.ui.theme.Dim
-import com.nzm.wallet.utils.Constants.SHAPE
-import com.nzm.wallet.chain.SimKey
+import com.nzm.wallet.ui.AppSheet
 import com.nzm.wallet.ui.ConfirmDialog
-import com.nzm.wallet.ui.Hairline
 import com.nzm.wallet.ui.Ic
+import com.nzm.wallet.ui.Letter
 import com.nzm.wallet.ui.MainShell
+import com.nzm.wallet.ui.Notice
 import com.nzm.wallet.ui.OutlineButton
 import com.nzm.wallet.ui.PrimaryButton
 import com.nzm.wallet.ui.ScreenTitle
 import com.nzm.wallet.ui.WalletViewModel
+import com.nzm.wallet.ui.riseIn
+import com.nzm.wallet.ui.theme.Dim
+import com.nzm.wallet.ui.theme.Tint
+import com.nzm.wallet.utils.Constants.SHAPE
 import com.nzm.wallet.wc.WcService
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.time.Duration.Companion.milliseconds
 
 /** Disconnects every site whose session account is [address]. */
 private fun disconnectSessionsOf(address: String) {
@@ -315,7 +319,9 @@ fun WalletGate(activity: FragmentActivity, vault: Vault, vm: WalletViewModel) {
         )
     }
 
-    revealed?.let { (type, secret) -> RevealDialog(type, secret) { revealed = null } }
+    revealed?.let { (type, secret) ->
+        RevealDialog(vm.activeWallet?.name ?: "Wallet", vm.activeWallet?.address.orEmpty(), type, secret) { revealed = null }
+    }
 
     vm.deleteWalletRequest?.let { id ->
         val row = vm.wallets.firstOrNull { it.id == id }
@@ -488,30 +494,7 @@ private fun BackupScreen(phrase: String, onDone: () -> Unit) {
                 fontSize = 15.sp, color = Dim.Mid, modifier = Modifier.padding(top = 10.dp)
             )
             Spacer(Modifier.height(22.dp))
-            words.chunked(2).forEachIndexed { row, pair ->
-                Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pair.forEachIndexed { i, w ->
-                        val n = row * 2 + i
-                        Row(
-                            Modifier
-                                .weight(1f)
-                                .riseIn(n)
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Dim.Chip)
-                                .padding(horizontal = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Text(
-                                "${n + 1}", fontSize = 13.sp, color = Dim.Mid,
-                                textAlign = TextAlign.End, modifier = Modifier.width(20.dp)
-                            )
-                            Text(w, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            }
+            WordGrid(words, Dim.Chip)
             Text(
                 "You can show them again in Settings.",
                 fontSize = 13.sp, color = Dim.Mid, modifier = Modifier.padding(start = 4.dp, top = 8.dp)
@@ -601,50 +584,109 @@ private fun KeyLostScreen(onReset: () -> Unit) {
     }
 }
 
+/** The secret of [wallet], for 60 seconds. */
 @Composable
-private fun RevealDialog(type: SecretType, secret: String, onClose: () -> Unit) {
+private fun RevealDialog(wallet: String, address: String, type: SecretType, secret: String, onClose: () -> Unit) {
     val context = LocalContext.current
     val clipboard = remember { context.getSystemService(ClipboardManager::class.java) }
     var copied by remember { mutableStateOf(false) }
+    var left by remember { mutableIntStateOf(60) }
 
     LaunchedEffect(Unit) {
-        delay(60_000.milliseconds)
+        while (left > 0) {
+            delay(1_000.milliseconds)
+            left--
+        }
         onClose()
     }
 
-    // Runs on every way out: Hide, the 60 s timer, back press, or the dialog leaving composition.
+    // Runs on every way out: Done, the timer, back press, or the sheet leaving composition.
     DisposableEffect(Unit) {
         onDispose { if (copied) clipboard.clearPrimaryClip() }
     }
 
-    AlertDialog(
-        onDismissRequest = onClose,
-        // dialogs are separate windows: FLAG_SECURE on the activity does not cover them
-        properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
-        title = { Text(if (type == SecretType.MNEMONIC) "Recovery phrase" else "Private key") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Anyone with this can take all funds. Never share it.")
-                // tap to copy
+    AppSheet(onClose) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Letter(wallet, 40.dp, address)
+            Column {
+                Text(wallet, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(
+                    if (type == SecretType.MNEMONIC) "Recovery phrase" else "Private key",
+                    fontSize = 15.sp, color = Dim.Label
+                )
+            }
+        }
+        Notice("Anyone with this can take all funds. Never share it.", Tint.Red)
+        Spacer(Modifier.height(12.dp))
+        if (type == SecretType.MNEMONIC) WordGrid(secret.split(" "), Dim.SheetButton)
+        else Text(
+            secret, fontSize = 15.sp, lineHeight = 24.sp, fontFamily = FontFamily.Monospace,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(Dim.SheetButton)
+                .padding(14.dp)
+        )
+        Text(
+            if (copied) "Copied. The clipboard is cleared when this closes." else "Hides in $left s",
+            fontSize = 13.sp, color = Dim.Label, modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)
+        )
+        val bar by animateFloatAsState(left / 60f, tween(1000, easing = LinearEasing), label = "left")
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(Dim.SheetButton)
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth(bar)
+                    .fillMaxHeight()
+                    .background(Tint.Red.fg)
+            )
+        }
+        Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlineButton(if (copied) "Copied" else "Copy", {
+                val clip = ClipData.newPlainText("secret", secret).apply {
+                    // keeps the value out of the clipboard preview (Android 13+)
+                    description.extras = PersistableBundle().apply {
+                        putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                    }
+                }
+                clipboard.setPrimaryClip(clip)
+                copied = true
+            }, Modifier.weight(1f), icon = if (copied) Ic.Check else Ic.Copy, iconTint = if (copied) Tint.Green.fg else Dim.Ink)
+            PrimaryButton("Done", onClose, Modifier.weight(1f))
+        }
+    }
+}
+
+/** Numbered words in two columns. */
+@Composable
+private fun WordGrid(words: List<String>, color: Color) {
+    words.chunked(2).forEachIndexed { row, pair ->
+        Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            pair.forEachIndexed { i, w ->
+                val n = row * 2 + i
                 Row(
                     Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            val clip = ClipData.newPlainText("secret", secret).apply {
-                                // keeps the value out of the clipboard preview (Android 13+)
-                                description.extras = PersistableBundle().apply {
-                                    putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
-                                }
-                            }
-                            clipboard.setPrimaryClip(clip)
-                            copied = true
-                        }) {
-                    Text(secret, color = Dim.Ink)
+                        .weight(1f)
+                        .riseIn(n)
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(color)
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        "${n + 1}", fontSize = 13.sp, color = Dim.Mid,
+                        textAlign = TextAlign.End, modifier = Modifier.width(20.dp)
+                    )
+                    Text(w, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 }
-                Spacer(Modifier.height(8.dp))
-                Text("Hides in 60 seconds.")
             }
-        },
-        confirmButton = { TextButton(onClick = onClose) { Text("Hide") } }
-    )
+        }
+    }
 }

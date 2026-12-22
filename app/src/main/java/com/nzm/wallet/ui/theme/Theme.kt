@@ -12,6 +12,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import com.nzm.wallet.R
 
 object Dim {
@@ -28,6 +29,10 @@ object Dim {
     val MenuLine = Color(0xFF4A5063)
     val Ink = Color(0xFFECEDF1)
     val Mid = Color(0xFFA9AEBB)
+    val Label = Color(0xFFBDC2CE)
+    val Ticket = Color(0xFF272B35)
+    val SheetButton = Color(0xFF3B404E)
+    val Handle = Color(0xFF5B6175)
     val Accent = Color(0xFF9DB2FF)
     val OnAccent = Color(0xFF14161B)
     val Danger = Color(0xFFFFA79D)
@@ -84,14 +89,14 @@ private fun Typography.withFont(f: FontFamily) = copy(
     headlineMedium = headlineMedium.copy(fontFamily = f),
     headlineSmall = headlineSmall.copy(fontFamily = f),
     titleLarge = titleLarge.copy(fontFamily = f),
-    titleMedium = titleMedium.copy(fontFamily = f),
-    titleSmall = titleSmall.copy(fontFamily = f),
-    bodyLarge = bodyLarge.copy(fontFamily = f),
-    bodyMedium = bodyMedium.copy(fontFamily = f),
-    bodySmall = bodySmall.copy(fontFamily = f),
-    labelLarge = labelLarge.copy(fontFamily = f),
-    labelMedium = labelMedium.copy(fontFamily = f),
-    labelSmall = labelSmall.copy(fontFamily = f)
+    titleMedium = titleMedium.copy(fontFamily = f, letterSpacing = 0.sp),
+    titleSmall = titleSmall.copy(fontFamily = f, letterSpacing = 0.sp),
+    bodyLarge = bodyLarge.copy(fontFamily = f, letterSpacing = 0.sp),
+    bodyMedium = bodyMedium.copy(fontFamily = f, letterSpacing = 0.sp),
+    bodySmall = bodySmall.copy(fontFamily = f, letterSpacing = 0.sp),
+    labelLarge = labelLarge.copy(fontFamily = f, letterSpacing = 0.sp),
+    labelMedium = labelMedium.copy(fontFamily = f, letterSpacing = 0.sp),
+    labelSmall = labelSmall.copy(fontFamily = f, letterSpacing = 0.sp)
 )
 
 @Composable
