@@ -391,7 +391,7 @@ private fun TokensPage(
         Spacer(Modifier.height(24.dp))
     }
 
-    if (adding && chain != null) TokenDialog(chain, vm.tokenRepo) { adding = false }
+    if (adding && chain != null) TokenDialog(chain, vm.tokenDao) { adding = false }
     info?.let { t ->
         if (chain != null) TokenInfoDialog(activity, vm, chain, t, address) { info = null }
     }
@@ -401,7 +401,7 @@ private fun TokensPage(
             text = "Removes it from this list only. Your tokens stay in your wallet. Add it again with the contract address:\n${t.address}",
             confirmLabel = "Remove",
             onConfirm = {
-                scope.launch { vm.tokenRepo.remove(t.chainId, t.address) }
+                scope.launch { vm.tokenDao.delete(t.chainId, t.address) }
                 IconStore.forgetToken(t.chainId, t.address)
                 vm.offerUndo("Removed ${t.symbol}") { vm.restoreToken(t) }
                 removing = null

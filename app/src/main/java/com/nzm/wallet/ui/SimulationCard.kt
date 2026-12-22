@@ -47,6 +47,7 @@ import com.nzm.wallet.ui.theme.Dim
 import com.nzm.wallet.ui.theme.Tint
 import com.nzm.wallet.utils.Helpers.shortAddress
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @Composable
@@ -73,7 +74,7 @@ fun SimulationRow(vm: WalletViewModel, chain: Chain, plan: TxPlan) {
         error = null
         scope.launch {
             try {
-                result = TxSim.run(chain, plan, k, vm.tokens)
+                result = TxSim.run(chain, plan, k, vm.tokenDao.observe(chain.chainId).first())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

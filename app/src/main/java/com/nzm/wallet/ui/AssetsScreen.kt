@@ -207,7 +207,7 @@ fun AssetsScreen(
         }
     }
 
-    if (addToken) TokenDialog(chain, vm.tokenRepo) { addToken = false }
+    if (addToken) TokenDialog(chain, vm.tokenDao) { addToken = false }
     info?.let { r ->
         TokenInfoDialog(
             activity, vm, chain, r.token, address,

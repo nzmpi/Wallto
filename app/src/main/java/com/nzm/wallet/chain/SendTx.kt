@@ -4,9 +4,12 @@ import com.nzm.wallet.dbs.Chain
 import com.nzm.wallet.dbs.Token
 import com.nzm.wallet.utils.Helpers.fmt
 import com.nzm.wallet.utils.Helpers.formatUnits
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import org.json.JSONException
+import org.json.JSONObject
 import org.web3j.crypto.Credentials
 import org.web3j.crypto.Hash
 import org.web3j.crypto.RawTransaction
@@ -17,6 +20,8 @@ import org.web3j.protocol.Web3j
 import org.web3j.protocol.core.DefaultBlockParameterName
 import org.web3j.protocol.core.Response
 import org.web3j.protocol.core.methods.request.Transaction
+import org.web3j.protocol.core.methods.response.EthSendTransaction
+import org.web3j.protocol.exceptions.ClientConnectionException
 import org.web3j.utils.Numeric
 import java.io.IOException
 import java.math.BigInteger
@@ -38,7 +43,8 @@ data class TxPlan(
     val data: String = "",
     val recipient: String? = null,
     val token: Token? = null,
-    val tokenAmount: BigInteger? = null
+    val tokenAmount: BigInteger? = null,
+    val recipientName: String? = null // ENS name the recipient was typed as
 ) {
     val maxFeeWei: BigInteger
         get() = gasLimit * when (fee) {
@@ -48,12 +54,38 @@ data class TxPlan(
     val maxTotalWei: BigInteger get() = value + maxFeeWei
 }
 
+/** The transaction may or may not have been sent. It is in the history as pending under [hash]. */
+class UnclearSendException(val hash: String, why: String?) : IOException(
+    "No clear answer from the network (${why?.take(200)}). The transaction may have been sent: " +
+            "check Activity before sending again."
+)
+
+/** Calls a transaction replaced only when every look for [holdMs] says so. A look that failed is not passed in. */
+class ReplacedCheck(private val holdMs: Long = 60_000) {
+    private val since = HashMap<String, Long>()
+
+    fun replaced(hash: String, gone: Boolean, nowMs: Long): Boolean {
+        if (!gone) since.remove(hash)
+        return gone && nowMs - since.getOrPut(hash) { nowMs } >= holdMs
+    }
+}
+
 object SendTx {
     private val GWEI = BigInteger.valueOf(1_000_000_000L)
 
     /** Called after every successful broadcast. The history records from here. */
     @Volatile
     var onBroadcast: ((TxPlan, String) -> Unit)? = null
+
+    // geth, erigon and reth: "already known"; nethermind: "AlreadyKnown"; besu: "Known transaction"; anvil: "already imported"
+    private val ALREADY_KNOWN = Regex("already ?known|\\bknown transaction|already imported", RegexOption.IGNORE_CASE)
+
+    // a proxy that lost its node answers with an error, but the node may have the transaction.
+    // A revert reason is a clear answer, whatever words the contract picked.
+    private val UNCLEAR = Regex(
+        "^(?!.*revert).*(time(d )?[ -]?out|deadline exceeded|bad gateway|service unavailable|connection reset|\\bEOF\\b)",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+    )
 
     private fun <T : Response<*>> T.ok(): T {
         if (hasError()) throw IOException(Rpc.describeError(error))
@@ -115,7 +147,11 @@ object SendTx {
 
     /** Returns tx hash. Caller supplies short-lived credentials. */
     suspend fun signAndSend(plan: TxPlan, credentials: Credentials): String =
-        withContext(Dispatchers.IO) {
+        broadcast(plan, sign(plan, credentials))
+
+    /** The signed transaction bytes, checked against the plan. Nothing is sent. */
+    suspend fun sign(plan: TxPlan, credentials: Credentials): ByteArray =
+        withContext(Dispatchers.Default) {
             val c = plan.chain
             check(
                 plan.from.equals(
@@ -151,7 +187,7 @@ object SendTx {
                     .equals(Numeric.cleanHexPrefix(plan.data), ignoreCase = true)
             ) { "Data mismatch" }
 
-            broadcast(plan, signed)
+            signed
         }
 
     /**
@@ -164,18 +200,38 @@ object SendTx {
             val c = plan.chain
             check(Rpc.chainId(c.rpcUrl) == c.chainId) { "RPC chain ID changed. Aborting." }
             val hash = Numeric.toHexString(Hash.sha3(signed))
+            fun unclear(why: String?): Nothing {
+                record(plan, hash)
+                throw UnclearSendException(hash, why)
+            }
+            // web3j throws unchecked exceptions for an HTTP error page or a broken answer
             val r = try {
                 Rpc.web3(c.rpcUrl).ethSendRawTransaction(Numeric.toHexString(signed)).send()
-            } catch (e: IOException) {
-                record(plan, hash)
-                throw IOException(
-                    "No answer from the network (${e.message}). The transaction may have been sent: " +
-                            "check Activity before sending again."
-                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val rejected = (e as? ClientConnectionException)?.let(::rejection)
+                if (rejected != null) EthSendTransaction().apply { error = rejected } else unclear(e.message)
             }
-            if (r.hasError()) throw IOException(Rpc.describeError(r.error))
+            val error = r?.error
+            when {
+                error == null -> if (r?.transactionHash == null) unclear("empty answer")
+                // the node has these exact bytes: sent
+                ALREADY_KNOWN.containsMatchIn(error.message.orEmpty()) -> {}
+                UNCLEAR.containsMatchIn(error.message.orEmpty()) -> unclear(error.message)
+                else -> throw IOException(Rpc.describeError(error))
+            }
             record(plan, hash)
             hash
+        }
+
+    /** The JSON-RPC error in the body of an HTTP 4xx answer: some providers refuse a transaction that way. */
+    private fun rejection(e: ClientConnectionException): Response.Error? =
+        if (e.code !in 400..499) null else try {
+            val o = JSONObject(e.message.orEmpty().substringAfter("; ")).getJSONObject("error")
+            Response.Error(o.optInt("code"), o.getString("message"))
+        } catch (_: JSONException) {
+            null
         }
 
     private fun record(plan: TxPlan, hash: String) {
@@ -185,24 +241,46 @@ object SendTx {
         }
     }
 
-    /** true = success, false = reverted, null = not mined in time. */
+    /** true = success, false = reverted, null = not mined in time. Throws when the last try got no answer. */
     suspend fun waitForReceipt(rpcUrl: String, hash: String, timeoutMs: Long = 120_000): Boolean? =
         withContext(Dispatchers.IO) {
             val web3 = Rpc.web3(rpcUrl)
             val end = System.currentTimeMillis() + timeoutMs
+            var failure: Exception? = null
             while (System.currentTimeMillis() < end) {
-                val receipt = web3.ethGetTransactionReceipt(hash).send().transactionReceipt
-                if (receipt.isPresent) return@withContext receipt.get().isStatusOK
+                try {
+                    val receipt = web3.ethGetTransactionReceipt(hash).send().ok().transactionReceipt
+                    if (receipt.isPresent) return@withContext receipt.get().isStatusOK
+                    failure = null
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    failure = e // one bad answer says nothing about the transaction: ask again
+                }
                 delay(3000.milliseconds)
             }
+            failure?.let { throw it }
             null
         }
 
     /** true = success, false = reverted, null = no receipt yet. */
     suspend fun receiptStatus(rpcUrl: String, hash: String): Boolean? =
         withContext(Dispatchers.IO) {
-            val receipt = Rpc.web3(rpcUrl).ethGetTransactionReceipt(hash).send().transactionReceipt
+            val receipt = Rpc.web3(rpcUrl).ethGetTransactionReceipt(hash).send().ok().transactionReceipt
             if (receipt.isPresent) receipt.get().isStatusOK else null
+        }
+
+    /**
+     * True when the account's confirmed nonce has passed [nonce] and the node does not know [hash].
+     * One look is not proof: nodes behind one URL can lag. See [ReplacedCheck].
+     */
+    suspend fun nonceGone(rpcUrl: String, sender: String, nonce: BigInteger, hash: String): Boolean =
+        withContext(Dispatchers.IO) {
+            val web3 = Rpc.web3(rpcUrl)
+            // the nonce first: a transaction mined between the two calls is then found by its hash
+            val next = web3.ethGetTransactionCount(sender, DefaultBlockParameterName.LATEST)
+                .send().ok().transactionCount
+            next > nonce && !web3.ethGetTransactionByHash(hash).send().ok().transaction.isPresent
         }
 
     /** The one fee rule: 2 x base fee + tip on EIP-1559 chains, the node's gas price otherwise. */

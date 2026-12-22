@@ -67,6 +67,68 @@ class WcSignerTest {
         }
     }
 
+    private fun typed(domainFields: String, domain: String, primary: String = "Mail") = WcSigner.parseTyped(
+        """["$me", {"types":{"EIP712Domain":[$domainFields],"$primary":[]},"primaryType":"$primary",
+            "domain":{$domain},"message":{}}]""", me
+    )
+
+    private val chainField = """{"name":"chainId","type":"uint256"}"""
+    private val contractField = """{"name":"verifyingContract","type":"address"}"""
+
+    @Test
+    fun ownAccountIsRefusedInEveryFormTheEncoderAccepts() {
+        val hex = me.drop(2)
+        listOf(
+            me, hex, "0x000000000000000000000000$hex", "00$hex",
+            // not an address: refused too
+            "0X$hex", " $me", "0x01$hex", "junk", ""
+        ).forEach { v ->
+            assertThrows("'$v'", IllegalArgumentException::class.java) {
+                typed(contractField, """"verifyingContract":"$v"""")
+            }
+        }
+        typed(contractField, """"verifyingContract":"$other"""")
+        typed(contractField, """"verifyingContract":"0x1"""")
+        typed("", """"name":"No contract"""")
+        typed("", """"verifyingContract":""""") // not signed, so its value does not matter
+    }
+
+    @Test
+    fun ownAccountIsRefusedInMixedCase() {
+        val mixed = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+        listOf(mixed, mixed.lowercase().drop(2), "00" + mixed.uppercase().drop(2)).forEach { v ->
+            assertThrows(v, IllegalArgumentException::class.java) {
+                WcSigner.parseTyped(
+                    """["$mixed", {"types":{"EIP712Domain":[$contractField]},"primaryType":"Mail",
+                        "domain":{"verifyingContract":"$v"},"message":{}}]""", mixed
+                )
+            }
+        }
+    }
+
+    @Test
+    fun chainCountsOnlyWhenItIsSigned() {
+        assertTrue(typed(chainField, """"chainId":1""").chainSigned)
+        assertTrue(typed(chainField, """"chainId":"0x1"""").chainSigned)
+        // named but not in the signed fields: still read, so a mismatch with the request is refused
+        val unsigned = typed("", """"chainId":137""")
+        assertFalse(unsigned.chainSigned)
+        assertEquals(137L, unsigned.domainChainId)
+        assertFalse(typed(chainField, """"name":"x"""").chainSigned)
+        listOf("\"abc\"", "\"\"", "18446744073709551617", "1.5").forEach { v ->
+            assertThrows(v, IllegalArgumentException::class.java) { typed(chainField, """"chainId":$v""") }
+        }
+    }
+
+    @Test
+    fun typesThatMoveTokensAreWarnedAbout() {
+        listOf(
+            "Permit", "PermitBatch", "OrderComponents", "MarketplaceApproval",
+            "TransferWithAuthorization", "ReceiveWithAuthorization", "MetaTransaction", "SafeTx"
+        ).forEach { assertTrue(it, typed("", "", primary = it).looksLikePermit) }
+        assertFalse(typed("", "").looksLikePermit)
+    }
+
     // ---- signing: the exact bytes sites receive ----
 
     private val cow = Credentials.create(Numeric.toHexString(Hash.sha3("cow".toByteArray())))
@@ -260,6 +322,11 @@ class WcSignerTest {
                 )
             )
         )
+        // the same rule for a single call
+        fun callCaps(caps: String) = calls("""[{"to":"$other"},{"to":"$other","capabilities":$caps}]""")
+        assertEquals(5700, refusedCode(callCaps("""{"gasLimitOverride":{"value":"0x1"}}""")))
+        assertEquals(5700, refusedCode(callCaps("""{"gasLimitOverride":{"optional":false}}""")))
+        assertEquals(2, parse(callCaps("""{"gasLimitOverride":{"optional":true}}""")).items.size)
         assertEquals(
             4100,
             refusedCode("""[{"chainId":"0x1","from":"$other","calls":[{"to":"$usdc"}]}]""")

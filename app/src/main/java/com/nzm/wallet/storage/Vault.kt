@@ -20,6 +20,9 @@ enum class SecretType(val tag: Byte) {
     }
 }
 
+/** A folder that cannot be read may hold wallets: the shared key must stay. */
+internal fun mayHoldWallets(dir: File): Boolean = dir.listFiles()?.any { it.name.endsWith(".bin") } ?: true
+
 /**
  * One encrypted file per wallet: noBackupFilesDir/wallets/<id>.bin
  * One shared biometric Keystore key (KeystoreVault). Same blob layout as before.
@@ -47,7 +50,7 @@ class Vault(context: Context) {
             ?.map { it.name.removeSuffix(".bin") }?.filter { it.matches(ID_RE) }?.sorted()
             ?: emptyList()
 
-    fun exists() = ids().isNotEmpty()
+    fun exists() = mayHoldWallets(dir)
     fun exists(id: String) = fileOf(id).exists()
 
     fun newId(): String {
@@ -98,7 +101,7 @@ class Vault(context: Context) {
     /** secret = UTF-8 bytes of mnemonic, or hex private key. Caller wipes it after. */
     suspend fun save(activity: FragmentActivity, id: String, type: SecretType, secret: ByteArray) {
         val file = fileOf(id)
-        val cipher = WalletCore.authenticate(activity, KeystoreVault.encryptCipher(), "Save wallet")
+        val cipher = WalletCore.authenticate(activity, KeystoreVault.encryptCipher(first = !exists()), "Save wallet")
         cipher.updateAAD(byteArrayOf(type.tag))
         val ct = cipher.doFinal(secret)
         val iv = cipher.iv

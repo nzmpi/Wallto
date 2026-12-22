@@ -16,13 +16,19 @@ import kotlinx.coroutines.flow.update
 import androidx.core.content.edit
 import com.nzm.wallet.chain.Batch
 import com.nzm.wallet.chain.Rpc
+import com.nzm.wallet.chain.SendTx
+import com.nzm.wallet.chain.TxPlan
+import com.nzm.wallet.chain.UnclearSendException
 import com.nzm.wallet.utils.Helpers.getPrefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 
 object WcService {
     const val PERSONAL_SIGN = "personal_sign"
@@ -87,7 +93,7 @@ object WcService {
         if (!started || _relayUp.value == true) return
         try {
             CoreClient.Relay.connect(onError = { e: Core.Model.Error ->
-                _status.value = "Relay connect: ${e.throwable.message}"
+                report("Relay connect: ${e.throwable.message}")
             })
         } catch (_: Exception) {
         }
@@ -192,6 +198,7 @@ object WcService {
         val live = all.map { it.topic }.toSet()
         // requests of an ended or expired session can no longer be answered: never sign them
         _requests.update { l -> l.filter { it.request.topic in live } }
+        answers.keys.removeAll { it.first !in live }
         // cached accounts and batch ids of sessions that are gone: nobody can ask for them anymore
         accountPrefs?.let { p ->
             val stale = p.all.keys.filter {
@@ -262,20 +269,61 @@ object WcService {
         )
     }
 
-    fun respondResult(item: Request, result: String) {
-        _requests.update { l -> l.filter { it !== item } }
-        send(
-            item.request.topic,
-            Wallet.Model.JsonRpcResponse.JsonRpcResult(
-                id = item.request.request.id,
-                result = result
-            )
-        )
+    /** The request whose transaction is on its way. */
+    @Volatile
+    private var sending: Request? = null
+    private const val STILL_SENDING = "Still sending. Wait a moment."
+
+    /**
+     * Runs [block] and answers the site with its result as one step that a lock or a closed page cannot
+     * stop: a request that was sent but not answered would come back and be paid again. Main thread only.
+     */
+    suspend fun answer(item: Request, block: suspend () -> String) = withContext(NonCancellable) {
+        // after a lock the same request can be open again while the first send still runs
+        check(sending == null) { STILL_SENDING }
+        check(item in _requests.value) { "This request is no longer open." }
+        sending = item
+        try {
+            respondResult(item, block())
+        } finally {
+            sending = null
+        }
+    }
+
+    /**
+     * Sends for [answer]. An unclear outcome counts as sent: the site gets the hash, because a request
+     * left open would be signed again with a new nonce and paid twice.
+     */
+    suspend fun broadcast(plan: TxPlan, signed: ByteArray): String = try {
+        SendTx.broadcast(plan, signed)
+    } catch (e: UnclearSendException) {
+        // short: Android cuts a toast after two lines
+        _status.value = "The transaction may have been sent. Check Activity before sending again."
+        e.hash
+    }
+
+    /** For errors that come on their own: they must not replace a message that is not shown yet. */
+    private fun report(text: String?) = _status.update { it ?: text }
+
+    private fun respondResult(item: Request, result: String) {
+        close(item, Wallet.Model.JsonRpcResponse.JsonRpcResult(id = item.request.request.id, result = result))
     }
 
     fun respondError(item: Request, code: Int = 5000, message: String = "User rejected") {
+        if (item === sending) { // reopened after a lock: too late to reject
+            _status.value = STILL_SENDING; return
+        }
+        close(item, Wallet.Model.JsonRpcResponse.JsonRpcError(item.request.request.id, code, message))
+    }
+
+    /** What each request you were asked about was answered with, by topic and id. */
+    private val answers = ConcurrentHashMap<Pair<String, Long>, Wallet.Model.JsonRpcResponse>()
+
+    /** Into [answers] before out of [_requests]: onSessionRequest reads them the other way round and finds one. */
+    private fun close(item: Request, response: Wallet.Model.JsonRpcResponse) {
+        answers[item.request.topic to response.id] = response
         _requests.update { l -> l.filter { it !== item } }
-        errorTo(item.request.topic, item.request.request.id, code, message)
+        send(item.request.topic, response)
     }
 
     private fun errorTo(topic: String, id: Long, code: Int, message: String) =
@@ -288,7 +336,7 @@ object WcService {
         WalletKit.respondSessionRequest(
             Wallet.Params.SessionRequestResponse(sessionTopic = topic, jsonRpcResponse = response),
             onSuccess = { },
-            onError = { _status.value = it.throwable.message ?: "Reply to site failed" }
+            onError = { report(it.throwable.message ?: "Reply to site failed") }
         )
     }
 
@@ -464,6 +512,11 @@ object WcService {
             verifyContext: Wallet.Model.VerifyContext
         ) {
             refreshSessions()
+            // the SDK gives its oldest open request again whenever another one arrives, even when the
+            // answer is on its way or did not get through: never ask for the same one twice
+            val id = sessionRequest.request.id
+            if (_requests.value.any { it.request.topic == sessionRequest.topic && it.request.request.id == id }) return
+            answers[sessionRequest.topic to id]?.let { send(sessionRequest.topic, it); return }
             if (sessionRequest.request.method == SWITCH_CHAIN) {
                 handleSwitch(sessionRequest); return
             }
@@ -474,6 +527,15 @@ object WcService {
                 return
             }
             _requests.update { it + Request(sessionRequest, verifyContext) }
+        }
+
+        override fun onRequestExpired(request: Wallet.Model.ExpiredRequest) {
+            val item = _requests.value.firstOrNull {
+                it.request.topic == request.topic && it.request.request.id == request.id
+            } ?: return
+            _requests.update { l -> l.filter { it !== item } }
+            if (item === sending) _status.value = "The site's request expired while it was being sent. Check Activity."
+            else report("A site's request expired. It was not signed.")
         }
 
         override fun onConnectionStateChange(state: Wallet.Model.ConnectionState) {
@@ -494,7 +556,7 @@ object WcService {
 
         override fun onSessionUpdateResponse(sessionUpdateResponse: Wallet.Model.SessionUpdateResponse) {}
         override fun onError(error: Wallet.Model.Error) {
-            _status.value = error.throwable.message
+            report(error.throwable.message)
         }
     }
 }

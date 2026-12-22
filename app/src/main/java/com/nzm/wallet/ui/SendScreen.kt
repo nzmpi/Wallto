@@ -123,14 +123,13 @@ fun SendScreen(
     val batchItems = remember { mutableStateListOf<BatchItem>() }
     var batchOpen by remember { mutableStateOf(false) }
     val batchOk = rememberBatchSupport(chain, from)
-    var planName by remember { mutableStateOf<String?>(null) }
     var contactsOpen by remember { mutableStateOf(false) }
     // amount Max filled in, with the fee it keeps back (native coin only)
     var feeNote by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val p = editor.plan
     val h = hash
-    val ensName: String? = if (resolved != null) to.trim() else planName
+    val ensName: String? = p?.recipientName // of the plan: the field can change while it is built
 
     val target: String? = resolved ?: to.trim().takeIf { isValidAddress(it) }
     val saved = target?.let { t -> vm.contacts.firstOrNull { it.address.equals(t, true) } }
@@ -205,19 +204,24 @@ fun SendScreen(
 
     fun fill(pct: Int) {
         val b = remaining ?: return
+        val before = amount
+        val asset = tokenAddr
         scope.launch {
+            // the fee takes a moment: a late answer must not land in another token or over a new amount
+            fun stale() = amount != before || tokenAddr != asset || vm.selected?.chainId != chain.chainId
             var v = b * BigInteger.valueOf(pct.toLong()) / BigInteger.valueOf(100)
             if (token == null && pct == 100) {
                 try {
                     // leave room for the fee, with headroom
                     val reserve = SendTx.feeReserve(chain, from)
+                    if (stale()) return@launch
                     v = (b - reserve).max(BigInteger.ZERO)
                     feeNote = BigDecimal(v).movePointLeft(decimals).stripTrailingZeros().toPlainString() to
                             shortAmount(reserve, decimals)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    runner.error = "Could not estimate the fee: ${e.message}"
+                    if (!stale()) runner.error = "Could not estimate the fee: ${e.message}"
                     return@launch
                 }
             }
@@ -228,7 +232,8 @@ fun SendScreen(
 
     fun review() = runner.launch {
         val typed = to.trim()
-        if (Ens.looksLikeName(typed)) require(ensName != null) {
+        val name = if (resolved != null) typed else null
+        if (Ens.looksLikeName(typed)) require(name != null) {
             ensError ?: "Name not resolved yet"
         }
         val dest = resolved ?: typed
@@ -252,8 +257,7 @@ fun SendScreen(
                 Erc20.encodeTransfer(dest, units), dest, token, units
             )
         }
-        planName = null
-        editor.load(built)
+        editor.load(built.copy(recipientName = name))
     }
 
     suspend fun buildBatchItem(): BatchItem {
@@ -333,8 +337,7 @@ fun SendScreen(
                 Numeric.toHexString(b.data), b.recipient, t, b.spend
             )
         }
-        planName = b.name
-        editor.load(built)
+        editor.load(built.copy(recipientName = b.name))
     }
 
     fun sign(pl: TxPlan) = runner.launch {
@@ -448,7 +451,7 @@ fun SendScreen(
                                             Exact("Token contract", tk.address)
                                         }
                                         Exact("Recipient", dest)
-                                        if (resolved != null) Exact("ENS name", ensName ?: "", mono = false)
+                                        if (ensName != null) Exact("ENS name", ensName, mono = false)
                                         if (p.data.isEmpty()) Exact("Data", "No data", mono = false) else Exact("Data", p.data)
                                     }
                                 }
@@ -811,6 +814,7 @@ fun SendScreen(
                     onDismiss = { chainMenu = false },
                     onSelect = {
                         vm.selectChain(it)
+                        knownAddrs = null // its tokens are not a token just added
                         chainMenu = false
                     }
                 )
@@ -840,7 +844,7 @@ fun SendScreen(
 
     PlanEditorDialogs(editor)
 
-    if (addToken) TokenDialog(chain, vm.tokenRepo) { addToken = false }
+    if (addToken) TokenDialog(chain, vm.tokenDao) { addToken = false }
 
     if (contactsOpen) AppSheet({ contactsOpen = false }) {
         Text("Contacts", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp))
