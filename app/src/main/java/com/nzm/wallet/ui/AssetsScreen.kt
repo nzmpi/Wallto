@@ -105,7 +105,7 @@ fun AssetsScreen(
                     .padding(top = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                WalletChip(vm.walletLabel(address), Modifier.widthIn(max = maxName), onWalletMenu)
+                WalletChip(vm.walletLabel(address), address, Modifier.widthIn(max = maxName), onWalletMenu)
                 Spacer(Modifier.weight(1f).widthIn(min = 12.dp))
                 ChainChip(chain, onChainMenu)
             }

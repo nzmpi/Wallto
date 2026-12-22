@@ -213,7 +213,7 @@ fun WalletViewModel.walletLabel(address: String): String {
 }
 
 @Composable
-fun WalletChip(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun WalletChip(label: String, address: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var bounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     Row(
         modifier
@@ -222,10 +222,11 @@ fun WalletChip(label: String, modifier: Modifier = Modifier, onClick: () -> Unit
             .clip(RoundedCornerShape(24.dp))
             .background(Dim.Chip)
             .clickable(role = Role.Button) { MenuAnchor.wallet = bounds; onClick() }
-            .padding(start = 16.dp, end = 10.dp),
+            .padding(start = 8.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        AddressIcon(address, 32.dp)
         Text(
             label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
