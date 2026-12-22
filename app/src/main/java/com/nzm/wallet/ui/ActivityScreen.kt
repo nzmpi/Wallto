@@ -199,6 +199,7 @@ private fun ActivityRow(vm: WalletViewModel, r: TxRecord, chain: String, modifie
             val (text, color) = when (r.status) {
                 0 -> "Pending" to Tint.Amber.fg
                 2 -> "Failed" to Tint.Red.fg
+                3 -> "Replaced" to Tint.Amber.fg
                 else -> (if (System.currentTimeMillis() - r.createdAt < DateUtils.MINUTE_IN_MILLIS) "Just now"
                 else DateUtils.getRelativeTimeSpanString(
                     r.createdAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS
@@ -237,7 +238,7 @@ private fun TxTile(r: TxRecord, size: Dp, dot: Boolean) {
 }
 
 private fun statusTint(status: Int) = when (status) {
-    0 -> Tint.Amber; 1 -> Tint.Green; else -> Tint.Red
+    0, 3 -> Tint.Amber; 1 -> Tint.Green; else -> Tint.Red
 }
 
 @Composable
@@ -316,7 +317,7 @@ private fun ActivityDetail(
                 )
                 Text(
                     when (r.status) {
-                        0 -> "Pending"; 1 -> "Confirmed"; else -> "Failed (reverted)"
+                        0 -> "Pending"; 1 -> "Confirmed"; 3 -> "Replaced"; else -> "Failed (reverted)"
                     },
                     fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = st.fg
                 )

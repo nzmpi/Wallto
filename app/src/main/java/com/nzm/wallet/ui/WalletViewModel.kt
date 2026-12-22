@@ -2,6 +2,7 @@ package com.nzm.wallet.ui
 
 import android.annotation.SuppressLint
 import android.app.Application
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -13,13 +14,13 @@ import androidx.lifecycle.viewModelScope
 import com.nzm.wallet.chain.Ens
 import com.nzm.wallet.chain.Erc20
 import com.nzm.wallet.chain.Rpc
+import com.nzm.wallet.chain.ReplacedCheck
 import com.nzm.wallet.chain.SendTx
 import com.nzm.wallet.dbs.AppDatabase
 import com.nzm.wallet.dbs.Chain
 import com.nzm.wallet.dbs.ChainRepository
 import com.nzm.wallet.dbs.Contact
 import com.nzm.wallet.dbs.Token
-import com.nzm.wallet.dbs.TokenRepository
 import com.nzm.wallet.dbs.TxRecord
 import com.nzm.wallet.dbs.WalletRow
 import com.nzm.wallet.dbs.syncWithVault
@@ -62,7 +63,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
     private val ctx = app.applicationContext
     private val prefs = ctx.getPrefs("wallet_prefs")
     val chainRepo = ChainRepository(ctx)
-    val tokenRepo = TokenRepository(ctx)
+    val tokenDao = AppDatabase.get(ctx).tokenDao()
 
     /** Address of the active wallet. Set after unlock, null while locked. */
     var address by mutableStateOf<String?>(null)
@@ -181,7 +182,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             snapshotFlow { selected?.chainId }
                 .distinctUntilChanged()
-                .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else tokenRepo.observe(id) }
+                .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else tokenDao.observe(id) }
                 .collect { tokens = it }
         }
         viewModelScope.launch { contactDao.observe().collect { contacts = it } }
@@ -393,21 +394,38 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Re-checks every pending transaction, of every wallet, on whatever chain it was sent. */
+    private val replacedCheck = ReplacedCheck()
+
+    /**
+     * Re-checks every pending transaction, of every wallet, on whatever chain it was sent.
+     * Replaced ones too: a receipt that turns up later wins.
+     */
     fun refreshHistory() {
         viewModelScope.launch {
             historyRefreshing = true
             try {
-                for ((chainId, hash) in activityDao.pending()) {
+                for (r in activityDao.unsettled()) {
+                    val (chainId, hash) = r
                     val chain = chains.firstOrNull { it.chainId == chainId } ?: continue
                     val ok = try {
                         SendTx.receiptStatus(chain.rpcUrl, hash)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
-                        null
+                        continue // no answer: says nothing about the transaction
                     }
                     if (ok != null) activityDao.setStatus(chainId, hash, if (ok) 1 else 2)
+                    else if (r.status == 0 && r.nonce != null) {
+                        val gone = try {
+                            SendTx.nonceGone(chain.rpcUrl, r.sender, BigInteger(r.nonce), hash)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            continue
+                        }
+                        if (replacedCheck.replaced(hash, gone, SystemClock.elapsedRealtime()))
+                            activityDao.setReplaced(chainId, hash)
+                    }
                 }
             } finally {
                 historyRefreshing = false
@@ -424,7 +442,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun restoreToken(t: Token) {
-        viewModelScope.launch { tokenRepo.add(t) }
+        viewModelScope.launch { tokenDao.upsert(t) }
     }
 
     /** What the last removal can put back, shown as a toast with Undo for a few seconds. */

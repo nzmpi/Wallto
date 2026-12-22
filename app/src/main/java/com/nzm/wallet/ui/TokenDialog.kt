@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.sp
 import com.nzm.wallet.chain.Erc20
 import com.nzm.wallet.dbs.Chain
 import com.nzm.wallet.dbs.Token
-import com.nzm.wallet.dbs.TokenRepository
+import com.nzm.wallet.dbs.TokenDao
 import com.nzm.wallet.storage.AssetIcon
 import com.nzm.wallet.ui.theme.Dim
 import com.nzm.wallet.ui.theme.Tint
@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
 import org.web3j.crypto.Keys
 
 @Composable
-fun TokenDialog(chain: Chain, repo: TokenRepository, onClose: () -> Unit) {
+fun TokenDialog(chain: Chain, dao: TokenDao, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     var address by remember { mutableStateOf("") }
     var found by remember { mutableStateOf<Token?>(null) }
@@ -48,12 +48,12 @@ fun TokenDialog(chain: Chain, repo: TokenRepository, onClose: () -> Unit) {
                 if (f == null) {
                     val input = address.trim()
                     require(isValidAddress(input)) { "Invalid contract address or checksum" }
-                    repo.get(chain.chainId, Keys.toChecksumAddress(input))?.let {
+                    dao.get(chain.chainId, Keys.toChecksumAddress(input))?.let {
                         throw IllegalArgumentException("Already added: ${it.symbol} (${it.name})")
                     }
                     found = Erc20.fetchInfo(chain.rpcUrl, chain.chainId, input)
                 } else {
-                    repo.add(f)
+                    dao.upsert(f)
                     onClose()
                 }
             } catch (e: CancellationException) {

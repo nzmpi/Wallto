@@ -10,6 +10,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.nzm.wallet.chain.Ens
 import com.nzm.wallet.chain.Fee
 import com.nzm.wallet.chain.TxPlan
+import com.nzm.wallet.dbs.Token
 import com.nzm.wallet.ui.theme.Dim
 import com.nzm.wallet.utils.Constants.SHAPE
 import com.nzm.wallet.utils.Helpers.shortAddress
@@ -60,6 +62,11 @@ internal fun rememberParty(vm: WalletViewModel, address: String): Party {
     val main = cached ?: looked ?: own ?: contact ?: short
     return Party(main, if (main == short) null else short, address)
 }
+
+/** The saved tokens of every network, null while they load. */
+@Composable
+internal fun rememberAllTokens(vm: WalletViewModel): List<Token>? =
+    remember(vm) { vm.tokenDao.observeAll() }.collectAsState(null).value
 
 @Composable
 internal fun TxCard(

@@ -52,6 +52,9 @@ interface TokenDao {
     @Query("SELECT * FROM tokens WHERE chainId = :chainId ORDER BY symbol")
     fun observe(chainId: Long): Flow<List<Token>>
 
+    @Query("SELECT * FROM tokens")
+    fun observeAll(): Flow<List<Token>>
+
     @Query("SELECT * FROM tokens WHERE chainId = :chainId AND address = :address")
     suspend fun get(chainId: Long, address: String): Token?
 
@@ -67,7 +70,7 @@ interface TokenDao {
 
 @Database(
     entities = [Chain::class, Token::class, Contact::class, TxRecord::class, WalletRow::class],
-    version = 5, exportSchema = false
+    version = 6, exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun chainDao(): ChainDao
@@ -118,6 +121,11 @@ abstract class AppDatabase : RoomDatabase() {
                 )
             }
         }
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `activity` ADD COLUMN `nonce` TEXT")
+            }
+        }
 
         @Volatile
         private var instance: AppDatabase? = null
@@ -127,7 +135,7 @@ abstract class AppDatabase : RoomDatabase() {
                 AppDatabase::class.java,
                 "wallet.db"
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build().also { instance = it }
         }
     }
