@@ -1,5 +1,10 @@
 package com.nzm.wallet.ui
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.animation.core.LinearEasing
@@ -160,7 +165,8 @@ fun OutlineButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    icon: ImageVector? = null
+    icon: ImageVector? = null,
+    iconTint: androidx.compose.ui.graphics.Color = Dim.Ink
 ) {
     Button(
         onClick = onClick,
@@ -171,7 +177,7 @@ fun OutlineButton(
         colors = ButtonDefaults.buttonColors(containerColor = Dim.Nav, contentColor = Dim.Ink)
     ) {
         if (icon != null) {
-            Icon(icon, null, Modifier.size(20.dp))
+            Icon(icon, null, Modifier.size(20.dp), tint = iconTint)
             Spacer(Modifier.width(10.dp))
         }
         Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -417,6 +423,49 @@ fun ConfirmDialog(
 fun batchLineText(vm: WalletViewModel, b: BatchItem): String {
     val who = b.name ?: rememberParty(vm, b.recipient ?: b.to).main
     return "${b.line} ${b.link} $who"
+}
+
+/** Two or more options in a pill, with the picked one on a sliding highlight. */
+@Composable
+fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Dim.Card)
+            .padding(4.dp)
+    ) {
+        val w = maxWidth / options.size
+        val x by androidx.compose.animation.core.animateDpAsState(
+            w * selected, androidx.compose.animation.core.spring(dampingRatio = 0.75f, stiffness = 500f), label = "seg"
+        )
+        Box(
+            Modifier
+                .offset(x = x)
+                .width(w)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(20.dp))
+                .background(Dim.RaisedSelected)
+        )
+        Row(Modifier.fillMaxSize().selectableGroup()) {
+            options.forEachIndexed { i, o ->
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(20.dp))
+                        .selectable(i == selected, role = Role.Tab) { onSelect(i) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        o, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                        color = if (i == selected) Dim.Ink else Dim.Mid
+                    )
+                }
+            }
+        }
+    }
 }
 
 /** History note for a batch: a title line, then one line per call (Activity lists them). */

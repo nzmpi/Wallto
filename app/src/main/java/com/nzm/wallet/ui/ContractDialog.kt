@@ -1,5 +1,13 @@
 package com.nzm.wallet.ui
 
+import androidx.compose.runtime.produceState
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import com.nzm.wallet.abi.SelectorLookup
+import com.nzm.wallet.ui.theme.Tint
+import kotlinx.coroutines.delay
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration.Companion.milliseconds
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -86,6 +94,8 @@ private suspend fun prepare(
     return Prepared(to, sig, values, AbiCodec.encodeCall(sig, values))
 }
 
+private val SELECTOR = Regex("^0x[0-9a-fA-F]{8}$")
+
 @Composable
 fun ContractDialog(
     activity: FragmentActivity,
@@ -121,7 +131,21 @@ fun ContractDialog(
 
     val fns = remember(abi) { abi?.let { abiFunctions(it) } }
     val useAbi = !manual && fns != null
-    val effSig = if (useAbi) fn?.sigText ?: "" else sigText
+    // a bare selector like 0xa9059cbb is looked up to its function signature
+    val selectorTyped = SELECTOR.matches(sigText.trim())
+    val looked by produceState<Result<String?>?>(null, sigText) {
+        value = null
+        if (!selectorTyped) return@produceState
+        delay(400.milliseconds)
+        value = try {
+            Result.success(SelectorLookup.guess(sigText.trim())?.signature)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+    val effSig = if (useAbi) fn?.sigText ?: "" else if (selectorTyped) looked?.getOrNull() ?: "" else sigText
     val effArgs = if (useAbi) argVals.joinToString("\n") else argsText
     val parsed = remember(effSig) {
         if (effSig.isBlank()) null else runCatching {
@@ -279,23 +303,27 @@ fun ContractDialog(
 
             // ---------- input ----------
             else -> {
-                PageHeader("Contract call") { goBack() }
-                TxNetworkCard(chain)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { PageHeader("Contract call") { goBack() } }
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Dim.Chip)
+                            .padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        com.nzm.wallet.storage.ChainIcon(chain, 22.dp)
+                        Text(chain.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                }
 
-                // read / write
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ModePill("Read", !write) {
-                        write = false; fn = null; listOpen = true; readResult = null
-                    }
-                    ModePill("Write", write) {
-                        write = true; fn = null; listOpen = true; readResult = null
-                    }
+                Segmented(listOf("Read", "Write"), if (write) 1 else 0) {
+                    write = it == 1; fn = null; listOpen = true; readResult = null
                 }
 
                 // contract
                 TxCard {
-                    Text("Contract", fontSize = 15.sp, color = Dim.Mid)
-                    Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         contract, { contract = it.trim(); readResult = null },
                         label = { Text("Contract address") }, singleLine = true,
@@ -305,13 +333,14 @@ fun ContractDialog(
                         Text(
                             "Saved as ${savedNow.name}",
                             fontSize = 13.sp,
-                            color = Dim.Accent,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Tint.Green.fg,
                             modifier = Modifier.padding(top = 8.dp)
                         )
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlineButton("Load ABI", {
+                        OutlineButton("Load ABI", icon = Ic.Code, iconTint = Tint.Violet.fg, onClick = {
                             runner.launch {
                                 val addr = Keys.toChecksumAddress(contract.trim())
                                 val r = Sourcify.fetch(chain.chainId, addr)
@@ -323,9 +352,9 @@ fun ContractDialog(
                                 argVals.clear()
                                 savedNow?.let { SavedContracts.setAbi(it.id, r.abi) }
                             }
-                        }, Modifier.weight(1f))
+                        }, modifier = Modifier.weight(1f))
                         if (savedNow == null) {
-                            OutlineButton("Save", { saveDialog = true }, Modifier.weight(1f))
+                            OutlineButton("Save", { saveDialog = true }, Modifier.weight(1f), icon = Ic.Plus)
                         }
                     }
                     if (!validAddr && contract.isNotBlank()) {
@@ -337,7 +366,7 @@ fun ContractDialog(
                         )
                     }
                     Text(
-                        "Load ABI asks sourcify.dev for the verified ABI. Sourcify sees which address you look up.",
+                        "ABI from sourcify.dev (it sees the address you look up)",
                         fontSize = 12.sp, color = Dim.Mid, modifier = Modifier.padding(top = 8.dp)
                     )
                     abiNote?.let {
@@ -379,10 +408,10 @@ fun ContractDialog(
                                 color = Dim.Mid
                             )
                             shown.take(15).forEach { f ->
-                                Column(
+                                Row(
                                     Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .clip(RoundedCornerShape(16.dp))
                                         .background(if (fn?.sigText == f.sigText) Dim.RaisedSelected else androidx.compose.ui.graphics.Color.Transparent)
                                         .clickable {
                                             fn = f
@@ -393,8 +422,9 @@ fun ContractDialog(
                                             argVals.clear()
                                             repeat(f.inputTypes.size) { argVals.add("") }
                                         }
-                                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                                ) {
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) { Column(Modifier.weight(1f)) {
                                     Text(
                                         f.name,
                                         fontSize = 15.sp,
@@ -405,6 +435,8 @@ fun ContractDialog(
                                         "(" + f.inputTypes.joinToString(", ") + ")" + if (f.payable) " payable" else "",
                                         fontSize = 12.sp, color = Dim.Mid, maxLines = 1
                                     )
+                                }
+                                    if (fn?.sigText == f.sigText) Icon(Ic.Check, "Selected", Modifier.size(18.dp), tint = Dim.Accent)
                                 }
                             }
                             if (shown.size > 15) Text(
@@ -427,7 +459,18 @@ fun ContractDialog(
                     }
                     fn?.let { f ->
                         TxCard {
-                            Text("Arguments", fontSize = 15.sp, color = Dim.Mid)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(f.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                val k = if (f.readOnly) Tint.Green else Tint.Amber
+                                Text(
+                                    if (f.readOnly) "read" else if (f.payable) "payable" else "write",
+                                    fontSize = 12.sp, fontWeight = FontWeight.Bold, color = k.fg,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(k.bg)
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
                             if (f.inputTypes.isEmpty()) Text(
                                 "No arguments.",
                                 fontSize = 14.sp,
@@ -455,8 +498,20 @@ fun ContractDialog(
                         Spacer(Modifier.height(8.dp))
                         OutlinedTextField(
                             sigText, { sigText = it },
-                            label = { Text("e.g. balanceOf(address) returns (uint256)") },
+                            label = { Text("Function or selector") },
+                            placeholder = { Text("balanceOf(address) or 0x70a08231") },
                             modifier = Modifier.fillMaxWidth(), shape = SHAPE
+                        )
+                        if (selectorTyped) Text(
+                            when {
+                                looked == null -> "Looking up selector…"
+                                looked?.isFailure == true -> "Lookup failed: ${looked?.exceptionOrNull()?.message}"
+                                looked?.getOrNull() == null -> "Unknown selector. Type the full signature."
+                                else -> "Found ${looked?.getOrNull()}"
+                            },
+                            fontSize = 13.sp,
+                            color = if (looked?.getOrNull() != null) Tint.Green.fg else if (looked == null) Dim.Mid else Dim.Danger,
+                            modifier = Modifier.padding(top = 8.dp)
                         )
                         parsed?.let { r ->
                             val s = r.getOrNull()
@@ -509,8 +564,8 @@ fun ContractDialog(
                 }
 
                 readResult?.let { r ->
-                    TxCard {
-                        Text("Result", fontSize = 15.sp, color = Dim.Mid)
+                    TxCard(color = Tint.Green.bg) {
+                        Text("Result", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Tint.Green.fg)
                         Spacer(Modifier.height(6.dp))
                         r.forEach {
                             Text(
@@ -571,24 +626,4 @@ private fun contractParty(vm: WalletViewModel, address: String, saved: SavedCont
         saved.name,
         shortAddress(address)
     ) else party
-}
-
-@Composable
-private fun ModePill(label: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .height(36.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(if (selected) Dim.RaisedSelected else Dim.Raised)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            label,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = if (selected) Dim.Ink else Dim.Mid
-        )
-    }
 }
