@@ -1,5 +1,8 @@
 package com.nzm.wallet.ui
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import com.nzm.wallet.ui.theme.Tint
 import android.content.Context
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -126,68 +129,57 @@ private fun SettingsRoot(
             .padding(top = 12.dp)
     ) {
         ScreenTitle("Settings")
-        Spacer(Modifier.height(28.dp))
-        SectionLabel("Wallets")
-        Spacer(Modifier.height(6.dp))
-        SettingsRow("Manage wallets", "${vm.wallets.size}") { onPage(SettingsPage.Wallets) }
-        SettingsRow("Smart account (EIP-7702)", "Change") { if (chain != null) delegation = true }
-        Hairline()
-        Spacer(Modifier.height(28.dp))
-        SectionLabel("Networks")
-        Spacer(Modifier.height(6.dp))
-        SettingsRow("Chains", "${vm.chains.size}") { onPage(SettingsPage.Chains) }
-        SettingsRow("Tokens", chain?.let { "${vm.tokens.size} on ${it.name}" }) {
-            onPage(
-                SettingsPage.Tokens
-            )
+        ListCard("Wallets") {
+            SettingsRow("Manage wallets", "${vm.wallets.size}", icon = Ic.Wallet, tint = Tint.Blue) {
+                onPage(SettingsPage.Wallets)
+            }
+            SettingsRow("Smart account (EIP-7702)", "Change", icon = Ic.Bolt, tint = Tint.Amber) {
+                if (chain != null) delegation = true
+            }
         }
-        Hairline()
-        Spacer(Modifier.height(28.dp))
-        SectionLabel("Address book")
-        Spacer(Modifier.height(6.dp))
-        SettingsRow("Contacts", "${vm.contacts.size}") { onPage(SettingsPage.Contacts) }
-        Hairline()
-        Spacer(Modifier.height(28.dp))
-        SectionLabel("Connections")
-        Spacer(Modifier.height(6.dp))
-        SettingsRow("Connected sites", "${sessions.size}") { onPage(SettingsPage.Sites) }
-        Hairline()
-        Spacer(Modifier.height(28.dp))
-        SectionLabel("Security")
-        Spacer(Modifier.height(6.dp))
-        SettingsRow("Reveal recovery secret", vm.activeWallet?.name, onClick = onReveal)
-        SettingsRow("Lock after", lockLabel(vm.lockAfterMs)) { lockDialog = true }
-        Hairline()
-        Spacer(Modifier.height(28.dp))
-        SectionLabel("Keys")
-        Spacer(Modifier.height(6.dp))
-        SettingsRow(
-            "CoinGecko API key",
-            when {
-                !vm.priceKeySet -> "Add"
-                vm.priceError != null -> "Error"
-                else -> "Change"
+        ListCard("Networks") {
+            SettingsRow("Chains", "${vm.chains.size}", icon = Ic.Layers, tint = Tint.Violet) {
+                onPage(SettingsPage.Chains)
             }
-        ) { keyDialog = true }
-        SettingsRow(
-            "Reown project ID",
-            when {
-                reownProjectId == null -> "Add"
-                else -> "Change"
+            SettingsRow("Tokens", chain?.let { "${vm.tokens.size} on ${it.name}" }, icon = Ic.Coin, tint = Tint.Green) {
+                onPage(SettingsPage.Tokens)
             }
-        ) { reownDialog = true }
-        SettingsRow(
-            "Alchemy API key",
-            when {
-                alchemyKey == null -> "Add"
-                else -> "Change"
+        }
+        ListCard("Address book") {
+            SettingsRow("Contacts", "${vm.contacts.size}", icon = Ic.User, tint = Tint.Pink) {
+                onPage(SettingsPage.Contacts)
             }
-        ) { alchemyDialog = true }
-        Hairline()
-        Spacer(Modifier.height(28.dp))
-        Hairline()
-        SettingsRow("Wipe all wallets", danger = true, onClick = onWipe)
-        Hairline()
+        }
+        ListCard("Connections") {
+            SettingsRow("Connected sites", "${sessions.size}", icon = Ic.Link, tint = Tint.Sky) {
+                onPage(SettingsPage.Sites)
+            }
+        }
+        ListCard("Security") {
+            SettingsRow("Reveal recovery secret", vm.activeWallet?.name, icon = Ic.Eye, tint = Tint.Red, onClick = onReveal)
+            SettingsRow("Lock after", lockLabel(vm.lockAfterMs), icon = Ic.Lock, tint = Tint.Blue) { lockDialog = true }
+        }
+        ListCard("Keys") {
+            SettingsRow(
+                "CoinGecko API key",
+                when {
+                    !vm.priceKeySet -> "Add"
+                    vm.priceError != null -> "Error"
+                    else -> "Change"
+                },
+                icon = Ic.Key, tint = Tint.Green
+            ) { keyDialog = true }
+            SettingsRow("Reown project ID", if (reownProjectId == null) "Add" else "Change", icon = Ic.Key, tint = Tint.Sky) {
+                reownDialog = true
+            }
+            SettingsRow("Alchemy API key", if (alchemyKey == null) "Add" else "Change", icon = Ic.Key, tint = Tint.Violet) {
+                alchemyDialog = true
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        ListCard {
+            SettingsRow("Wipe all wallets", danger = true, icon = Ic.Trash, tint = Tint.Red, onClick = onWipe)
+        }
         Spacer(Modifier.height(24.dp))
     }
     if (lockDialog) {
@@ -235,16 +227,20 @@ private fun WalletsPage(vm: WalletViewModel, onBack: () -> Unit) {
             .padding(top = 12.dp)
     ) {
         PageHeader("Wallets", onBack)
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(12.dp))
+        if (vm.wallets.isNotEmpty()) ListCard {
         vm.wallets.forEach { w ->
-            Hairline()
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .height(68.dp)
-                    .clickable { renaming = w },
-                verticalAlignment = Alignment.CenterVertically
+                    .height(64.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .clickable { renaming = w }
+                    .padding(start = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Letter(w.name, 40.dp)
                 Column(Modifier.weight(1f)) {
                     Text(w.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Text(
@@ -265,11 +261,10 @@ private fun WalletsPage(vm: WalletViewModel, onBack: () -> Unit) {
                 }
             }
         }
-        if (vm.wallets.isNotEmpty()) Hairline()
+        }
         Spacer(Modifier.height(12.dp))
         Text(
-            "Tap a wallet to rename it. Switch wallets from the menu on the Assets screen. " +
-                    "Contacts and tokens are shared by all wallets.",
+            "Tap a wallet to rename it. Contacts and tokens are shared by all wallets.",
             fontSize = 13.sp, color = Dim.Mid
         )
         Spacer(Modifier.height(24.dp))
@@ -322,15 +317,19 @@ private fun ChainsPage(vm: WalletViewModel, onBack: () -> Unit) {
     ) {
         PageHeader("Chains", onBack)
         Spacer(Modifier.height(20.dp))
+        if (vm.chains.isNotEmpty()) ListCard {
         vm.chains.forEach { c ->
-            Hairline()
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .height(68.dp)
-                    .clickable { editing = c },
-                verticalAlignment = Alignment.CenterVertically
+                    .height(64.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .clickable { editing = c }
+                    .padding(start = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                com.nzm.wallet.storage.ChainIcon(c, 40.dp)
                 ChainIcon(c, 28.dp)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
@@ -347,7 +346,7 @@ private fun ChainsPage(vm: WalletViewModel, onBack: () -> Unit) {
                 }
             }
         }
-        Hairline()
+        }
         Spacer(Modifier.height(24.dp))
         OutlineButton("Add chain", onClick = { adding = true }, icon = Ic.Plus)
         Spacer(Modifier.height(24.dp))
@@ -401,15 +400,19 @@ private fun TokensPage(
         if (vm.tokens.isEmpty()) {
             Text("No tokens added on this chain.", fontSize = 15.sp, color = Dim.Mid)
         }
+        if (vm.tokens.isNotEmpty()) ListCard {
         vm.tokens.forEach { t ->
-            Hairline()
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .height(68.dp)
-                    .clickable { info = t },
-                verticalAlignment = Alignment.CenterVertically
+                    .height(64.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .clickable { info = t }
+                    .padding(start = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (chain != null) com.nzm.wallet.storage.AssetIcon(chain, t, 40.dp, t.symbol.take(1).uppercase())
                 AssetIcon(chain, t, 28.dp, t.symbol.take(1).uppercase())
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
@@ -421,7 +424,7 @@ private fun TokensPage(
                 }
             }
         }
-        if (vm.tokens.isNotEmpty()) Hairline()
+        }
         Spacer(Modifier.height(24.dp))
         OutlineButton("Add token", onClick = { adding = true }, icon = Ic.Plus)
         Spacer(Modifier.height(24.dp))
@@ -600,15 +603,19 @@ private fun ContactsPage(vm: WalletViewModel, onBack: () -> Unit) {
             )
             Spacer(Modifier.height(16.dp))
         }
+        if (vm.contacts.isNotEmpty()) ListCard {
         vm.contacts.forEach { c ->
-            Hairline()
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .height(68.dp)
-                    .clickable { editing = c },
-                verticalAlignment = Alignment.CenterVertically
+                    .height(64.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .clickable { editing = c }
+                    .padding(start = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Letter(c.name, 40.dp)
                 Column(Modifier.weight(1f)) {
                     Text(c.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     Text(
@@ -621,7 +628,7 @@ private fun ContactsPage(vm: WalletViewModel, onBack: () -> Unit) {
                 }
             }
         }
-        Hairline()
+        }
         Spacer(Modifier.height(24.dp))
         OutlineButton("Add contact", onClick = { adding = true }, icon = Ic.Plus)
         Spacer(Modifier.height(24.dp))
