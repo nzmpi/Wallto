@@ -368,7 +368,7 @@ fun ContractDialog(
                                 argVals.clear()
                                 savedNow?.let { SavedContracts.setAbi(it.id, r.abi) }
                             }
-                        }, modifier = Modifier.weight(1f))
+                        }, modifier = Modifier.weight(1f), enabled = !busy)
                         if (savedNow == null) {
                             OutlineButton("Save", { saveDialog = true }, Modifier.weight(1f), icon = Ic.Plus, iconTint = Dim.Accent)
                         }

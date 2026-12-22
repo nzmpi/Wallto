@@ -613,7 +613,9 @@ class BusyRunner(private val scope: CoroutineScope) {
         private set
     var error by mutableStateOf<String?>(null)
 
+    /** Ignored while another job runs: the first to finish would clear [busy] for both. */
     fun launch(block: suspend () -> Unit) {
+        if (busy) return
         busy = true
         error = null
         scope.launch {
