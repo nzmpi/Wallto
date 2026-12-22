@@ -74,8 +74,12 @@ object SendTx {
     // geth, erigon and reth: "already known"; nethermind: "AlreadyKnown"; besu: "Known transaction"; anvil: "already imported"
     private val ALREADY_KNOWN = Regex("already ?known|\\bknown transaction|already imported", RegexOption.IGNORE_CASE)
 
-    // a proxy that gave up on its node answers with an error, but the node may have the transaction
-    private val TIMED_OUT = Regex("time(d )?[ -]?out", RegexOption.IGNORE_CASE)
+    // a proxy that lost its node answers with an error, but the node may have the transaction.
+    // A revert reason is a clear answer, whatever words the contract picked.
+    private val UNCLEAR = Regex(
+        "^(?!.*revert).*(time(d )?[ -]?out|deadline exceeded|bad gateway|service unavailable|connection reset|\\bEOF\\b)",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+    )
 
     private fun <T : Response<*>> T.ok(): T {
         if (hasError()) throw IOException(Rpc.describeError(error))
@@ -211,7 +215,7 @@ object SendTx {
                 error == null -> if (r?.transactionHash == null) unclear("empty answer")
                 // the node has these exact bytes: sent
                 ALREADY_KNOWN.containsMatchIn(error.message.orEmpty()) -> {}
-                TIMED_OUT.containsMatchIn(error.message.orEmpty()) -> unclear(error.message)
+                UNCLEAR.containsMatchIn(error.message.orEmpty()) -> unclear(error.message)
                 else -> throw IOException(Rpc.describeError(error))
             }
             record(plan, hash)

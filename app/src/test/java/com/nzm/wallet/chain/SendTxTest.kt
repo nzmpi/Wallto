@@ -46,7 +46,12 @@ class SendTxTest {
             200 to "null",
             200 to """{"jsonrpc":"2.0","id":1}""",
             FakeRpc.error("Bad gateway", http = 502),
-            FakeRpc.error("request timed out")
+            FakeRpc.error("request timed out"),
+            FakeRpc.error("context deadline exceeded"),
+            FakeRpc.error("502 Bad Gateway: upstream"),
+            FakeRpc.error("503 Service Unavailable"),
+            FakeRpc.error("read tcp: connection reset by peer"),
+            FakeRpc.error("Post http://node: EOF")
         ).forEach { a ->
             val e = assertThrows(a.toString(), IOException::class.java) { send(a) }
             assertTrue(e.message, "check Activity" in e.message!!)
@@ -73,6 +78,8 @@ class SendTxTest {
             FakeRpc.error("nonce too low"),
             FakeRpc.error("replacement transaction underpriced"),
             FakeRpc.error("unknown transaction type"),
+            FakeRpc.error("execution reverted"),
+            FakeRpc.error("execution reverted: deadline exceeded"),
             FakeRpc.error("nonce too low", http = 400)
         ).forEach { a ->
             val e = assertThrows(a.toString(), IOException::class.java) { send(a) }
