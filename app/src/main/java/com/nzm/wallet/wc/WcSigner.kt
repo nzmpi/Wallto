@@ -12,6 +12,7 @@ import com.nzm.wallet.utils.Helpers.shortAmount
 import com.nzm.wallet.utils.Helpers.stripFormat
 import org.json.JSONArray
 import org.json.JSONObject
+import org.web3j.abi.datatypes.Address
 import org.web3j.crypto.Credentials
 import org.web3j.crypto.Keys
 import org.web3j.crypto.Sign
@@ -28,12 +29,17 @@ class TypedReq(
     val primaryType: String,
     val domainName: String?,
     val domainChainId: Long?,
+    val chainSigned: Boolean, // false: the signature is valid on every network
     val verifyingContract: String?,
     val pretty: String
 ) {
     val looksLikePermit: Boolean
-        get() = primaryType.contains("Permit", true) || primaryType.contains("Order", true) ||
-                primaryType.contains("Approval", true)
+        get() = MOVES_TOKENS.any { primaryType.contains(it, true) }
+
+    private companion object {
+        // Authorization: USDC's TransferWithAuthorization. Transaction: MetaTransaction of bridged tokens.
+        val MOVES_TOKENS = listOf("Permit", "Order", "Approval", "Authorization", "Transaction")
+    }
 }
 
 /** What a signed permit allows. [expires] is in unix seconds. */
@@ -105,11 +111,22 @@ object WcSigner {
         val domain = o.getJSONObject("domain")
         // a delegated account accepts signed calls over its own domain (Calibur's SignedBatchedCall):
         // the same hidden full-authority calls that SELF_CALL refuses as transactions
-        require(!domain.optString("verifyingContract").trim().equals(wallet, true)) { SELF_SIGN }
-        val chainId = when (val v = domain.opt("chainId")) {
-            is Number -> v.toLong()
-            is String -> if (v.startsWith("0x")) v.drop(2).toLong(16) else v.toLong()
-            else -> null
+        // read by the encoder that makes the hash: it accepts an address without 0x or with extra zeros
+        val message = StructuredDataEncoder(json).jsonMessageObject
+        val fields = message.types["EIP712Domain"].orEmpty()
+        message.domain.verifyingContract?.let { v ->
+            val a = runCatching { Address(v).value }.getOrNull()
+            require(a != null || fields.none { it.name == "verifyingContract" }) { "Unreadable verifying contract" }
+            require(!a.equals(wallet, true)) { SELF_SIGN }
+        }
+        val chainId = message.domain.chainId?.let { v ->
+            try {
+                (if (v.startsWith("0x")) BigInteger(v.drop(2), 16) else BigInteger(v)).longValueExact()
+            } catch (_: ArithmeticException) {
+                throw IllegalArgumentException("Unreadable chain ID in the signed data")
+            } catch (_: NumberFormatException) {
+                throw IllegalArgumentException("Unreadable chain ID in the signed data")
+            }
         }
         return TypedReq(
             json = json,
@@ -117,6 +134,7 @@ object WcSigner {
             primaryType = o.getString("primaryType").sanitize(80),
             domainName = domain.optString("name").sanitize(80).takeIf { it.isNotEmpty() },
             domainChainId = chainId,
+            chainSigned = chainId != null && fields.any { it.name == "chainId" },
             verifyingContract = domain.optString("verifyingContract").sanitize(80)
                 .takeIf { it.isNotEmpty() },
             pretty = o.getJSONObject("message").toString(2).stripFormat()
@@ -244,21 +262,14 @@ object WcSigner {
                 "The site asked for a different account than the one it connected with.",
                 4100
             )
-        o.optJSONObject("capabilities")?.let { caps ->
-            for (k in caps.keys()) {
-                val optional = caps.optJSONObject(k)?.optBoolean("optional", false) == true
-                if (!optional) throw Refused(
-                    "The site needs a feature this wallet does not support: $k",
-                    5700
-                )
-            }
-        }
+        refuseCapabilities(o)
         val calls = o.getJSONArray("calls")
         if (calls.length() == 0) throw Refused("The batch has no calls.", 5700)
         if (calls.length() > 20) throw Refused("The batch has too many calls (max 20).", 5700)
         val tokens = tokensFor(chain.chainId)
         val items = (0 until calls.length()).map { i ->
             val c = calls.getJSONObject(i)
+            refuseCapabilities(c)
             val toRaw = c.optString("to", "")
             if (!isValidAddress(toRaw)) throw Refused(
                 "Call ${i + 1} has an invalid address",
@@ -276,6 +287,18 @@ object WcSigner {
         val id = o.optString("id", "")
         if (id.isNotBlank() && idTaken(id)) throw Refused("The site reused a batch id.", 5720)
         return BatchReq(version, id, chain, items)
+    }
+
+    /** EIP-5792: a capability that is not optional must be refused, on the batch and on each call. */
+    private fun refuseCapabilities(o: JSONObject) {
+        val caps = o.optJSONObject("capabilities") ?: return
+        for (k in caps.keys()) {
+            val optional = caps.optJSONObject(k)?.optBoolean("optional", false) == true
+            if (!optional) throw Refused(
+                "The site needs a feature this wallet does not support: $k",
+                5700
+            )
+        }
     }
 
     /** One call of a site's batch, in words, with its warnings. */
