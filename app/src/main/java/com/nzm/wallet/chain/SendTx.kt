@@ -54,6 +54,12 @@ data class TxPlan(
     val maxTotalWei: BigInteger get() = value + maxFeeWei
 }
 
+/** The transaction may or may not have been sent. It is in the history as pending under [hash]. */
+class UnclearSendException(val hash: String, why: String?) : IOException(
+    "No clear answer from the network (${why?.take(200)}). The transaction may have been sent: " +
+            "check Activity before sending again."
+)
+
 /** Calls a transaction replaced only when every look for [holdMs] says so. A look that failed is not passed in. */
 class ReplacedCheck(private val holdMs: Long = 60_000) {
     private val since = HashMap<String, Long>()
@@ -196,10 +202,7 @@ object SendTx {
             val hash = Numeric.toHexString(Hash.sha3(signed))
             fun unclear(why: String?): Nothing {
                 record(plan, hash)
-                throw IOException(
-                    "No clear answer from the network (${why?.take(200)}). The transaction may have been sent: " +
-                            "check Activity before sending again."
-                )
+                throw UnclearSendException(hash, why)
             }
             // web3j throws unchecked exceptions for an HTTP error page or a broken answer
             val r = try {

@@ -53,8 +53,9 @@ class SendTxTest {
             FakeRpc.error("read tcp: connection reset by peer"),
             FakeRpc.error("Post http://node: EOF")
         ).forEach { a ->
-            val e = assertThrows(a.toString(), IOException::class.java) { send(a) }
+            val e = assertThrows(a.toString(), UnclearSendException::class.java) { send(a) }
             assertTrue(e.message, "check Activity" in e.message!!)
+            assertEquals(hash, e.hash)
             assertEquals(a.toString(), listOf(hash), recorded)
         }
     }

@@ -264,7 +264,7 @@ fun WcRequestScreen(
                     WcService.answer(item) {
                         vm.annotateNext(site?.name ?: site?.url, desc.lineSequence().first())
                         try {
-                            SendTx.broadcast(pl, signed)
+                            WcService.broadcast(pl, signed)
                         } finally {
                             vm.annotateNext(null, null) // a failed send must not label the next tx
                         }

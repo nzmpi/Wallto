@@ -16,6 +16,9 @@ import kotlinx.coroutines.flow.update
 import androidx.core.content.edit
 import com.nzm.wallet.chain.Batch
 import com.nzm.wallet.chain.Rpc
+import com.nzm.wallet.chain.SendTx
+import com.nzm.wallet.chain.TxPlan
+import com.nzm.wallet.chain.UnclearSendException
 import com.nzm.wallet.utils.Helpers.getPrefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -90,7 +93,7 @@ object WcService {
         if (!started || _relayUp.value == true) return
         try {
             CoreClient.Relay.connect(onError = { e: Core.Model.Error ->
-                _status.value = "Relay connect: ${e.throwable.message}"
+                report("Relay connect: ${e.throwable.message}")
             })
         } catch (_: Exception) {
         }
@@ -287,6 +290,21 @@ object WcService {
         }
     }
 
+    /**
+     * Sends for [answer]. An unclear outcome counts as sent: the site gets the hash, because a request
+     * left open would be signed again with a new nonce and paid twice.
+     */
+    suspend fun broadcast(plan: TxPlan, signed: ByteArray): String = try {
+        SendTx.broadcast(plan, signed)
+    } catch (e: UnclearSendException) {
+        // short: Android cuts a toast after two lines
+        _status.value = "The transaction may have been sent. Check Activity before sending again."
+        e.hash
+    }
+
+    /** For errors that come on their own: they must not replace a message that is not shown yet. */
+    private fun report(text: String?) = _status.update { it ?: text }
+
     private fun respondResult(item: Request, result: String) {
         close(item, Wallet.Model.JsonRpcResponse.JsonRpcResult(id = item.request.request.id, result = result))
     }
@@ -318,7 +336,7 @@ object WcService {
         WalletKit.respondSessionRequest(
             Wallet.Params.SessionRequestResponse(sessionTopic = topic, jsonRpcResponse = response),
             onSuccess = { },
-            onError = { _status.value = it.throwable.message ?: "Reply to site failed" }
+            onError = { report(it.throwable.message ?: "Reply to site failed") }
         )
     }
 
@@ -538,7 +556,7 @@ object WcService {
 
         override fun onSessionUpdateResponse(sessionUpdateResponse: Wallet.Model.SessionUpdateResponse) {}
         override fun onError(error: Wallet.Model.Error) {
-            _status.value = error.throwable.message
+            report(error.throwable.message)
         }
     }
 }
